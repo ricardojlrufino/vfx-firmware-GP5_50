@@ -98,7 +98,8 @@ Como foi fechado: a máscara de teclas de `0x17e8a` é `0xF8C0` (bits 6, 7, 11�
 ## Próximos passos
 - Descobrir o papel da quadratura tipo 5 (pinos 8, 9) e do pino 10.
 - Achar o tick do FreeRTOS e quais periféricos o boot toca antes de `0x279c8`.
-- Interpretador NDS32 e validação contra `nds32le-elf-run`.
+- ~~Interpretador NDS32 e validação contra `nds32le-elf-run`.~~ Feito (seção abaixo); o app real já inicia e desenha a GUI (seção "Estado do emulador do app").
+- Dump dos slots de IR/NAM do usuário num GP-50 real (pendente: ver "Nomes de CAB e N→S").
 - Confirmar no pedal real (resolução, cores, ordem R/B).
 
 ## Estado do interpretador NDS32 (2026-12-04)
@@ -109,5 +110,32 @@ Escrito pelo Codex (rodado na TUI), em `emu/`; conferido aqui (build, `make test
 - Validado: 13 programas comparados com o `nds32le-elf-run` (registradores e memória iguais, inclui FPU double); `memset` e 6 `snprintf` do firmware real; decodificador sem divergência em 415.920 instruções do `sec_62.dis`; ASan/UBSan em 1.163.840 chamadas, 0 falhas; 85 M instr/s num laço sintético.
 - Conferido por mim: `lcd_cmd(0x2A)` real (`0x48620`) roda em 39 instruções com MMIO em `0x40010004` e gancho em `0x63662` (SPI): DC e CS descem, o SPI recebe `0x2A`, CS e DC sobem.
 - `make test` **retorna falha** (342 registros). Não são código: são bytes ASCII ("ADDR", "ange"…) que o objdump decodifica como extensões de áudio da Andes e o núcleo rejeita; 8 são `jr???` do próprio objdump.
-- **Não coberto:** EX9/IFC, `lmwzb/smwzb`, interrupções (`raise_irq` só marca pendência), exceções, `iret/syscall/trap`, MMU/cache, detalhes da FPU (NaN, denormais, arredondamento). Nenhum periférico, nenhum boot.
+- **Não coberto:** EX9/IFC, `lmwzb/smwzb`, interrupções (`raise_irq` só marca pendência), exceções, `iret/syscall/trap`, MMU/cache, detalhes da FPU (NaN, denormais, arredondamento). Esta seção descreve o estado do núcleo no dia; o boot do app e os periféricos em HLE estão na seção seguinte.
 - **Licença:** o decodificador foi extraído das tabelas do `nds32le-elf-objdump` (binutils, GPL) e está marcado `GPL-3.0-or-later` (`emu/DECODER-NOTES.md`). Não é "clean room": vale para quem for redistribuir.
+
+## Estado do emulador do app (2026-12-04)
+
+`emu/run_app.py` (classe `Machine`), `emu/viewer.py` (Tk) e `emu/webui.py` + `emu/webui/` (servidor HTTP/SSE, navegador) executam o `sec_62.bin` real a partir do vetor de reset até a tela principal, com LCD, teclas, encoders, LEDs e PARA. Resumo e teclas: `emu/README.md`.
+
+- `Machine.boot_gui()` pula o `MainApp` (Bluetooth/DSP) e roda, numa tarefa em lugar dele: **`0x196d8(0x1a0000)`** (biblioteca de efeitos), a rotina de partida `0x4b376`, `0x15894` (entrada), `0x49b16` (varredura de teclas) e uma tarefa que chama a ISR do timer `0x558b4` uma vez por tick.
+- HLE: flash SPI (`0x11734/0x10f9e/0x11160/0x114be/0x110e2`), esperas, blit do LCD (`0x48722`), ADC, registrador de deslocamento `0x48e72`, link do DSP (`0x1574e`, `0x4692c`, `0x4699c`).
+- Endereço de CPU = offset do arquivo + `0x10000`; os alvos de `jal` do `sec_62.dis` são offsets de arquivo.
+
+### Nomes de efeito na linha EFFECT
+
+A tela do patch mostrava `?` no campo EFFECT. A causa era dupla, e as duas correções são mínimas:
+
+1. **Blocos 0–3 e 5–8 (NR, PRE, DST, AMP, EQ, MOD, DLY, RVB):** o nome vem da biblioteca de efeitos (flash `0x1A0000`, dentro de `sec_65`), que o `MainApp` carrega por `0x196d8(0x1a0000)` (`0x4c02a`) para tabelas em RAM. Sem essa chamada o getter `0x1966a` devolvia NULL e `0x19826` caía no fallback `"?"`. Correção: a chamada foi incluída no script de boot.
+2. **Blocos 4 (CAB) e 9 (N→S, Tone Clone):** não usam essa biblioteca (seção 4.2 do `gp50-firmware-map.md`); os despachantes `0x199b0` e `0x19d62` leem tabelas em RAM de 0x48 bytes por entrada (`gp-13780`, 41 entradas; `gp-10824`, 80 entradas), preenchidas por respostas do DSP aos pedidos `0x2002` (`0x19990(id)`, ids 0–40) e `0x7002` (`0x19d42(id)`, ids 0–79) que a tarefa `0x46c60` faz no boot. Correção: dois hooks (`_dsp_list_hooks`) respondem a essas consultas gravando o registro onde os tratadores `0x19c9a`/`0x1a052` gravariam. Os registros vêm de `work/gp50-v1.1.0/sec_66.bin` (flash do DSP `0x114000`): a partir de `+0x10`, stride `0x48`; 0–40 cabs (0–20 fábrica, 21–40 "User IR n"), 41–120 Tone Clone (índice reiniciado em 0); layout `u16 índice, u16, u32 id, nome[16] em +8, categoria[16] em +0x18`.
+
+Resultado conferido na web UI e nos PNGs de `run_app.py --gui --png`: NR "Gate", PRE "COMP", DST "Green OD", AMP "Mess DualV", CAB "Mess 4x12", N→S "Empty". Nomes longos são cortados pela largura do widget, como no firmware.
+
+### Nomes de CAB e N→S do usuário (pendente)
+
+IRs e capturas NAM carregados pelo usuário ficam na flash do DSP (área de usuário a partir de `0x158000`), fora de `sec_66`. Hoje o emulador mostra só o conteúdo de fábrica ("User IR n", "Empty"). O protocolo de leitura está no plugin `ho-tone-assistant-pedals/plugins/valeton-gp5-50` (`frame.ts`, `sync.ts`): pedido `[0x12, sel]`, resposta com eco `[0x12, sel]`; `0x20` = 20 flags (0 = carregado) + 20 nomes de 16 bytes; `0x24` = 80 flags + 80 nomes. `tools/gp50_read_slots.py` envia só esses dois pedidos e salva `work/gp50-v1.1.0/dump/slots_0x20.bin` / `slots_0x24.bin`; se existirem, `run_app.py` substitui os nomes dos slots preenchidos (IR 21–40, NAM 0–79). **Não foi executado num aparelho** (sem o equipamento); o lado do emulador foi testado com um dump sintético. Falta também confirmar que "Empty" é o que um aparelho sem capturas informa.
+
+### Métodos de depuração úteis
+
+- `m.run()` devolve 0 ok, 2 instrução desconhecida, 3 falha de memória; `m.cpu.error` descreve.
+- `cpu.trace(fn)` recebe `(pc, op, nome)`: filtrar por `jal`/`jr` e inspecionar `r0..r3` achou o ponto onde o `"?"` era usado (`0x19826`). Ler memória de dentro do trace só em faixas mapeadas (flash `< 0x1ffff0` e RAM), senão o núcleo acusa falha de memória.
+- Instruções DSP/SIMD ainda não implementadas podem aparecer; valide as novas contra `nds32le-elf-run`.
