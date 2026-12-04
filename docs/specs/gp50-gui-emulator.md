@@ -1,6 +1,40 @@
 # Emulador da interface do GP-50 (display + botões): investigação
 
-Data: 2026-12-04. Fonte: só análise (`work/app_all.c`, decompilado do `sec_62.bin`). **Nada verificado no pedal nem em emulador.** Endereços são de CPU (`0x10000` + offset), firmware V1.1.0.
+Data: 2026-12-04. Fonte inicial: análise (`work/app_all.c`, decompilado do `sec_62.bin`); as seções "Passo 1–3" abaixo são essa análise e foram depois **exercitadas no emulador** (`emu/`, ver "Como executar" e "Estado do emulador do app"). **Nada foi comparado com um pedal real** (resolução, cores e ordem R/B continuam sem confirmação). Endereços são de CPU (`0x10000` + offset), firmware V1.1.0.
+
+## Como executar o emulador gráfico
+
+Todos os comandos partem da raiz do projeto (`GP50/`). Compilar o núcleo C uma vez (use `/usr/bin/make`; no shell do autor `make` e `rm` são alias/função):
+
+```
+/usr/bin/make -C emu                                  # gera emu/libnds32.so
+```
+
+**Interface web** (recomendada; só precisa de Python 3). Abra `http://127.0.0.1:8050/` no navegador:
+
+```
+python3 emu/webui.py                                  # porta 8050, tempo real
+python3 emu/webui.py --port 8051 --speed 2            # outra porta / tempo virtual 2x mais rápido
+python3 emu/webui.py --host 0.0.0.0                   # acessível pela rede local (sem autenticação)
+```
+
+**Janela Tk** (precisa de `tkinter`):
+
+```
+python3 emu/viewer.py [--scale 4] [--speed 1.0]
+```
+
+**Sem janela** (gera um PNG do LCD depois de N instruções; ~60 M levam a tela principal):
+
+```
+python3 emu/run_app.py --gui --budget 60000000 --png out.png
+```
+
+Teclas (viewer e web UI): `Q/A`, `W/S`, `E/D` = knobs L/M/R (Master, BPM, P-VOL) +/−; `↑/↓` ou roda do mouse = PARA (girar); `Enter` = PARA (apertar); `1`/`←` = FS1, `2`/`→` = FS2, `3` = DRUM, `4` = GLOBAL, `5` = SAVE, `Esc` = EXIT. Na web UI o próprio LCD também gira/aperta o PARA (roda = girar, clique = apertar) e `P` liga/desliga o anti-aliasing. Um toque rápido é segurado por no mínimo 80 ms, que é o que a varredura de teclas do firmware precisa para ver a tecla.
+
+Uso: com a tela principal (preset "GreatPedal"), **um** toque em PARA abre a edição de blocos; aí gire o PARA para mudar de bloco (a linha EFFECT mostra o nome do efeito). Um segundo toque em PARA abre "Manage Signal Chain" e girar passa a **reordenar** os blocos. O boot leva alguns segundos de tempo virtual; espere a tela principal antes de apertar teclas.
+
+Testes: `cd emu && /usr/bin/make test` (api 16/16; as 342 falhas de decodificação são as linhas ASCII conhecidas).
 
 ## Plano (opção B)
 Rodar o app numa CPU NDS32 emulada, sem o boot completo do SDK: desviar FreeRTOS e drivers por stubs, interceptar o flush do LVGL e ligar teclado → botões/encoders.
