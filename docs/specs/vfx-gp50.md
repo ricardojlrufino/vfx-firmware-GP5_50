@@ -312,3 +312,9 @@ GP50/
 2. Fase 0b: com autorização, rodar `gp5tool.py status` e uma sonda de leitura no GP-50 remoto, para saber se o protocolo do GP-5 vale.
 3. Ambiente do frost-gp5 em `../frost-work/` (plataforma OpenGP5 fixada e toolchains Arm/Andes, log em `../frost-work/setup.log`); depois rodar a linha de base. Preparar o ambiente do frost-gp5 aqui (`fetch_platform.py`, `fetch_pinned_toolchains.py`, `setup_toolchains.sh`) e rodar `unittest` para ter a linha de base.
 4. Fase 1: ferramenta de imagem GP-50 sobre o `htfw.py`, com teste de *round-trip*.
+
+## Protocolo de gravação do Suite (captura `captures/FlashFirmware_Original_V1.1.0.pcapng`, 2026-12-04)
+
+- Sequência: `12 30` (estado) → `11 69 "V110"\0` repetido até o loader responder `14 08 00` → `11 60` → para cada seção na ordem `0x63, 0x67, 0x66, 0x62, 0x65`: `11 61` (início), pacotes de 19 bytes (`[11 tipo]` + seção descomprimida), `11 6E tipo 00` → `11 6E 6E 00`. Os fluxos conferem byte a byte com `sec_6x.bin`.
+- Ritmo (pare-e-espere, um ack por pacote): 120.872 pacotes em ~370 s. App (`0x62`, `0x65`) ~2 ms/pacote; DSP (`0x63`, `0x67`, `0x66`) ~5,5 ms/pacote. O Suite começa a seção seguinte ~0,1 s depois da anterior e manda o primeiro dado logo após o ack do `11 61`.
+- `11 61`: `11 61 tipo 00 XX XX pktcnt(u32) len(u32)`, com `len` incluindo `11 tipo`. **XX XX não é um dado**: no `5868USB.dll` do Suite (`0x1800e46c0`, máquina de estados de `timerCallback`) o quadro é montado a partir de uma estrutura local cujos bytes 2 e 3 são os bits 16–31 de um ponteiro de heap já liberado. Por isso o valor varia entre seções (`0299, 02CD, 1F08, 1FA4, 224E`) e nenhuma função do conteúdo (CRC-16, somas, Fletcher, Adler) o reproduz. O loader aceita valores diferentes a cada seção, logo o campo é ignorado; enviar `00 00` (como o OpenGP5 no GP-5) é equivalente. Não verificado no GP-50 com zeros.
