@@ -329,7 +329,7 @@ class Machine:
             return
         data = FW66.read_bytes()
 
-        def user_names(sel, n):            # reply of the read 0x12 <sel>: [12 sel][n flags, 0 = loaded][n x name16]
+        def user_names(sel, n):            # reply of 0x12 <sel>: [12 sel][n flags][n x name16]; IR flag 0 = loaded; NAM: real capture shows flag 1 = loaded, 0 = "Empty NN"
             f = DUMP_DIR / ('slots_0x%02x.bin' % sel)
             if not f.exists():
                 return {}
