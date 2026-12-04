@@ -76,9 +76,9 @@ int nds32_step(nds32_cpu *c){
  CASE("seb33") CASE("seb") r[t]=(uint32_t)(int32_t)(int8_t)A;break;
  CASE("seh33") CASE("seh") r[t]=(uint32_t)(int32_t)(int16_t)A;break;
  CASE("xlsb33") r[t]=A&1;break;
- CASE("x11b33") r[t]=(A>>1)&1;break;
- CASE("bmski33") r[t]=1u<<(d.imm&31);break;
- CASE("fexti33") r[t]=T&((1u<<d.imm)-1);break;
+ CASE("x11b33") r[t]=A&0x7ffu;break;
+ CASE("bmski33") r[t]=T&(1u<<(d.imm&31));break;
+ CASE("fexti33") r[t]=T&((2u<<(d.imm&31))-1);break;
  CASE("slt") r[t]=A<B;break;
  CASE("slts") r[t]=(int32_t)A<(int32_t)B;break;
  CASE("slti") r[t]=A<(uint32_t)d.imm;break;

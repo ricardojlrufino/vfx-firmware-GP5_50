@@ -17,10 +17,14 @@ static region *lookup(nds32_cpu *c,uint32_t addr,unsigned size) {if(size!=1&&siz
 static void fault(nds32_cpu *c,uint32_t a,unsigned s,const char *op){c->status=NDS32_MEMORY;snprintf(c->error,sizeof(c->error),"%s fault pc=%08x address=%08x size=%u",op,c->pc,a,s);}
 uint32_t nds32_read(nds32_cpu *c,uint32_t addr,unsigned size){region *r=lookup(c,addr,size);if(!r){fault(c,addr,size,"read");return 0;}if(!r->data){if(r->read){uint32_t v=r->read(r->user,addr,size);return size==4?v:v&((1u<<(size*8))-1);}fault(c,addr,size,"MMIO read");return 0;}uint32_t v=0;for(unsigned i=0;i<size;i++)v|=(uint32_t)r->data[addr-r->base+i]<<(8*i);return v;}
 void nds32_write(nds32_cpu *c,uint32_t addr,unsigned size,uint32_t v){region *r=lookup(c,addr,size);if(!r){fault(c,addr,size,"write");return;}if(!r->data){if(r->write){if(size!=4)v&=(1u<<(size*8))-1;r->write(r->user,addr,size,v);return;}fault(c,addr,size,"MMIO write");return;}if(r->rom){fault(c,addr,size,"ROM write");return;}for(unsigned i=0;i<size;i++)r->data[addr-r->base+i]=(unsigned char)(v>>(8*i));}
+int nds32_read_block(nds32_cpu *c,uint32_t a,void *buf,size_t n){unsigned char *p=buf;int before=c->status;for(size_t i=0;i<n;i++){p[i]=(unsigned char)nds32_read(c,a+(uint32_t)i,1);if(c->status!=before)return -1;}return 0;}
+int nds32_write_block(nds32_cpu *c,uint32_t a,const void *buf,size_t n){const unsigned char *p=buf;int before=c->status;for(size_t i=0;i<n;i++){nds32_write(c,a+(uint32_t)i,1,p[i]);if(c->status!=before)return -1;}return 0;}
 int nds32_add_hook(nds32_cpu *c,uint32_t pc,nds32_hook fn,void *u){if(!fn)return -1;for(hook *h=c->hooks;h;h=h->next)if(h->pc==pc){h->fn=fn;h->user=u;return 0;}hook *h=malloc(sizeof(*h));if(!h)return -1;*h=(hook){pc,fn,u,c->hooks};c->hooks=h;return 0;}
 void nds32_set_stop(nds32_cpu *c,uint32_t pc,int enable){c->stop_address=pc;c->stop_enabled=enable;}
 void nds32_set_trace(nds32_cpu *c,nds32_trace fn,void *u){c->trace=fn;c->trace_user=u;}
-int nds32_raise_irq(nds32_cpu *c,unsigned n){if(n>=32)return -1;c->irq_pending|=UINT32_C(1)<<n;snprintf(c->error,sizeof(c->error),"IRQ %u pending: interrupt delivery not implemented",n);return NDS32_IRQ_UNSUPPORTED;}
+void nds32_enable_irq(nds32_cpu *c,int on){c->irq_delivery=!!on;}
+void nds32_clear_irq(nds32_cpu *c,unsigned n){if(n<32)c->irq_pending&=~(UINT32_C(1)<<n);}
+int nds32_raise_irq(nds32_cpu *c,unsigned n){if(n>=32)return -1;c->irq_pending|=UINT32_C(1)<<n;if(c->irq_delivery)return 0;snprintf(c->error,sizeof(c->error),"IRQ %u pending: interrupt delivery not implemented",n);return NDS32_IRQ_UNSUPPORTED;}
 static int exec16(nds32_cpu *c,unsigned w,uint32_t *next){uint32_t *r=c->r;unsigned d=(w>>6)&7,a=(w>>3)&7,b=w&7,t=r4(w>>5),s=w&31;uint32_t v,addr;int take;
  switch(w>>9){
  case 0x40: if(w==0x83ff)return -1;r[(w>>5)&31]=r[s];return 0;
@@ -33,7 +37,7 @@ static int exec16(nds32_cpu *c,unsigned w,uint32_t *next){uint32_t *r=c->r;unsig
  case 0x48:r[t]=(uint32_t)((int32_t)r[t]>>s);return 0;
  case 0x49:r[t]>>=s;return 0;
  case 0x4a:r[d]=r[a]<<b;return 0;
- case 0x4b:switch(b){case 0:r[d]=r[a]&255;break;case 1:r[d]=r[a]&65535;break;case 2:r[d]=(int8_t)r[a];break;case 3:r[d]=(int16_t)r[a];break;case 4:r[d]=r[a]&1;break;case 5:r[d]=r[a]&2047;break;case 6:r[d]=UINT32_C(1)<<a;break;case 7:r[d]&=(UINT32_C(1)<<(a+1))-1;break;}return 0;
+ case 0x4b:switch(b){case 0:r[d]=r[a]&255;break;case 1:r[d]=r[a]&65535;break;case 2:r[d]=(int8_t)r[a];break;case 3:r[d]=(int16_t)r[a];break;case 4:r[d]=r[a]&1;break;case 5:r[d]=r[a]&2047;break;case 6:r[d]&=UINT32_C(1)<<a;break;case 7:r[d]&=(UINT32_C(1)<<(a+1))-1;break;}return 0;
  case 0x4c:r[d]=r[a]+r[b];return 0;
  case 0x4d:r[d]=r[a]-r[b];return 0;
  case 0x4e:r[d]=r[a]+b;return 0;
@@ -61,8 +65,17 @@ static int exec16(nds32_cpu *c,unsigned w,uint32_t *next){uint32_t *r=c->r;unsig
  case 0x7e:if(w&256){d=((w>>4)&15)*2;a=(w&15)*2;v=r[a];r[d+1]=r[a+1];r[d]=v;return 0;}else{static const unsigned ends[]={6,8,10,14};unsigned end=ends[(w>>5)&3],count=end-6+4,extra=(w&31)*8;int pop=(w&128)!=0;addr=pop?r[31]+extra:r[31]-count*4;uint32_t start=addr-extra;unsigned regs[12],n=0;for(unsigned i=6;i<=end;i++)regs[n++]=i;regs[n++]=28;regs[n++]=29;regs[n++]=30;for(unsigned i=0;i<n;i++){if(pop)r[regs[i]]=nds32_read(c,addr,4);else nds32_write(c,addr,4,r[regs[i]]);addr+=4;if(c->status)return 0;}if(pop){r[31]+=count*4+extra;*next=r[30];}else r[31]=start;return 0;}
  case 0x7f:switch(w&7){case 2:r[d]=0-r[a];return 0;case 3:r[d]=~r[a];return 0;case 4:r[d]*=r[a];return 0;case 5:r[d]^=r[a];return 0;case 6:r[d]&=r[a];return 0;case 7:r[d]|=r[a];return 0;default:return -1;}
  default:return -1;}}
-int nds32_step(nds32_cpu *c){if(c->status)return c->status;if(c->stop_enabled&&c->pc==c->stop_address)return c->status=NDS32_STOP;for(hook *h=c->hooks;h;h=h->next)if(h->pc==c->pc){uint32_t old=c->pc;h->fn(c,h->user);if(c->pc==old)c->pc=c->r[30];c->instructions++;return c->status;}
+int nds32_step(nds32_cpu *c){if(c->status)return c->status;if(c->stop_enabled&&c->pc==c->stop_address)return c->status=NDS32_STOP;
+ if(c->irq_delivery&&(c->sr[0x80]&1)&&!c->sr[1022]){
+  /* IVIC: interrupt source n (INT_MASK2/INT_PEND2 bit n) uses vector 9+n. The software interrupt is source 5:
+   * it is pending when INT_PEND bit 16 is set and enabled by INT_MASK2 bit 5 (firmware: 57dba(5), vector 14). */
+  uint32_t pend=c->irq_pending&c->sr[0xc1];
+  if((c->sr[0xc8]&0x10000u)&&(c->sr[0xc1]&0x20u))pend|=0x20u;
+  if(pend){unsigned n=0;while(!((pend>>n)&1))n++;uint32_t ivb=c->sr[0x89];unsigned esz=4u<<(2*((ivb>>14)&3));
+   c->sr[1022]=1;c->sr[0xa9]=c->pc;c->sr[0x81]=c->sr[0x80];c->sr[0x99]=n;c->sr[0x80]=(c->sr[0x80]&~1u)+2u;/* GIE=0, INTL+1 (PSW bits 2:1): the stub's 'psw-1' then re-enables GIE and restores INTL */c->pc=(ivb&0xffff0000u)+(9u+n)*esz;}
+ }
+ for(hook *h=c->hooks;h;h=h->next)if(h->pc==c->pc){uint32_t old=c->pc;h->fn(c,h->user);if(c->pc==old)c->pc=c->r[30];c->instructions++;return c->status;}
  unsigned char bytes[4]={0};if(c->pc&1){fault(c,c->pc,2,"unaligned instruction");return c->status;}bytes[0]=nds32_read(c,c->pc,1);bytes[1]=nds32_read(c,c->pc+1,1);if(c->status)return c->status;unsigned size=(bytes[0]&128)?2:4;if(size==4){bytes[2]=nds32_read(c,c->pc+2,1);bytes[3]=nds32_read(c,c->pc+3,1);}if(c->status)return c->status;uint32_t w=size==2?((uint32_t)bytes[0]<<8)|bytes[1]:((uint32_t)bytes[0]<<24)|((uint32_t)bytes[1]<<16)|((uint32_t)bytes[2]<<8)|bytes[3],next=c->pc+size;
  if(c->trace){nds32_decoded d;nds32_decode(c->pc,bytes,size,&d);c->trace(c->trace_user,c->pc,w,d.name);}
- int rc=size==2?exec16(c,w,&next):nds32_exec32(c,w,&next);if(rc<0){c->status=NDS32_UNKNOWN;snprintf(c->error,sizeof(c->error),"unknown instruction pc=%08x bytes=%02x %02x %02x %02x size=%u",c->pc,bytes[0],bytes[1],bytes[2],bytes[3],size);fprintf(stderr,"%s\n",c->error);return c->status;}if(c->status==NDS32_ARITHMETIC){snprintf(c->error,sizeof(c->error),"arithmetic fault pc=%08x opcode=%08x",c->pc,w);}if(!c->status){c->pc=next;c->instructions++;}return c->status;}
+ int rc=size==2?exec16(c,w,&next):nds32_exec32(c,w,&next);if(rc<0){c->status=NDS32_UNKNOWN;snprintf(c->error,sizeof(c->error),"unknown instruction pc=%08x bytes=%02x %02x %02x %02x size=%u",c->pc,bytes[0],bytes[1],bytes[2],bytes[3],size);fprintf(stderr,"%s\n",c->error);return c->status;}if(c->status==NDS32_ARITHMETIC){snprintf(c->error,sizeof(c->error),"arithmetic fault pc=%08x opcode=%08x",c->pc,w);}if(!c->status||c->status==NDS32_WFI){c->pc=next;c->instructions++;}return c->status;}
 int nds32_run(nds32_cpu *c,uint64_t max){for(uint64_t i=0;i<max;i++)if(nds32_step(c))break;return c->status;}

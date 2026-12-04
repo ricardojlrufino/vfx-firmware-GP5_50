@@ -10,7 +10,8 @@ class _State(C.Structure):
                 ('vector_base', C.c_uint32), ('stop_enabled', C.c_int),
                 ('trace', C.c_void_p), ('trace_user', C.c_void_p),
                 ('regions', C.c_void_p), ('hooks', C.c_void_p),
-                ('error', C.c_char * 192), ('fcsr', C.c_uint32)]
+                ('error', C.c_char * 192), ('fcsr', C.c_uint32),
+                ('usr', C.c_uint32 * 1024), ('irq_delivery', C.c_int)]
 _P = C.POINTER(_State)
 _READ = C.CFUNCTYPE(C.c_uint32, C.c_void_p, C.c_uint32, C.c_uint)
 _WRITE = C.CFUNCTYPE(None, C.c_void_p, C.c_uint32, C.c_uint, C.c_uint32)
@@ -27,12 +28,16 @@ _map = _bind('map', [_P, C.c_uint32, C.c_size_t, C.c_int, C.c_void_p], C.c_int)
 _mmio = _bind('map_mmio', [_P, C.c_uint32, C.c_size_t, _READ, _WRITE, C.c_void_p], C.c_int)
 _read = _bind('read', [_P, C.c_uint32, C.c_uint], C.c_uint32)
 _write = _bind('write', [_P, C.c_uint32, C.c_uint, C.c_uint32], None)
+_rblock = _bind('read_block', [_P, C.c_uint32, C.c_void_p, C.c_size_t], C.c_int)
+_wblock = _bind('write_block', [_P, C.c_uint32, C.c_void_p, C.c_size_t], C.c_int)
 _hook = _bind('add_hook', [_P, C.c_uint32, _HOOK, C.c_void_p], C.c_int)
 _stop = _bind('set_stop', [_P, C.c_uint32, C.c_int], None)
 _trace = _bind('set_trace', [_P, _TRACE, C.c_void_p], None)
 _step = _bind('step', [_P], C.c_int)
 _run = _bind('run', [_P, C.c_uint64], C.c_int)
 _irq = _bind('raise_irq', [_P, C.c_uint], C.c_int)
+_enable_irq = _bind('enable_irq', [_P, C.c_int], None)
+_clear_irq = _bind('clear_irq', [_P, C.c_uint], None)
 
 class Decoded(C.Structure):
     _fields_ = [('name', C.c_char * 32), ('operands', C.c_char * 160),
@@ -48,7 +53,7 @@ def decode(pc, data):
             'size': out.size, 'opcode': out.opcode}
 
 class CPU:
-    OK, STOP, UNKNOWN, MEMORY, IRQ_UNSUPPORTED, ARITHMETIC = range(6)
+    OK, STOP, UNKNOWN, MEMORY, IRQ_UNSUPPORTED, ARITHMETIC, WFI = range(7)
     def __init__(self):
         self._p = _create()
         if not self._p:
@@ -150,10 +155,18 @@ class CPU:
         _write(self._p, addr, size, value)
         self._check_callback()
     def read_bytes(self, addr, size):
-        return bytes(self.read(addr+i, 1) for i in range(size))
+        buf = C.create_string_buffer(size)
+        rc = _rblock(self._p, addr, buf, size)
+        self._check_callback()
+        if rc:
+            raise MemoryError(self.error)
+        return buf.raw
     def write_bytes(self, addr, data):
-        for i, value in enumerate(data):
-            self.write(addr+i, 1, value)
+        data = bytes(data)
+        rc = _wblock(self._p, addr, C.create_string_buffer(data, len(data)), len(data))
+        self._check_callback()
+        if rc:
+            raise MemoryError(self.error)
     def hook(self, addr, fn):
         cb = _HOOK(self._guard(lambda *_: fn(self)))
         if _hook(self._p, addr, cb, None):
@@ -179,3 +192,8 @@ class CPU:
         if not 0 <= number < 32:
             raise ValueError('IRQ must be in 0..31')
         return _irq(self._p, number)
+    def enable_irq(self, on=True):
+        """Deliver interrupts (IVIC: HW n -> vector 9+n) and honour iret/standby. Off by default."""
+        _enable_irq(self._p, on)
+    def clear_irq(self, number):
+        _clear_irq(self._p, number)

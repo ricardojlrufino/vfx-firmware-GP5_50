@@ -74,9 +74,9 @@ int nds32_step(nds32_cpu *c){
  case 0x5fd60563u: /* seb33 */ case 0xbc26f745u: /* seb */ r[t]=(uint32_t)(int32_t)(int8_t)A;break;
  case 0x04466e6du: /* seh33 */ case 0xc22700b7u: /* seh */ r[t]=(uint32_t)(int32_t)(int16_t)A;break;
  case 0x5577c5bau: /* xlsb33 */ r[t]=A&1;break;
- case 0x8378700fu: /* x11b33 */ r[t]=(A>>1)&1;break;
- case 0x48c8eba3u: /* bmski33 */ r[t]=1u<<(d.imm&31);break;
- case 0xb0159b51u: /* fexti33 */ r[t]=T&((1u<<d.imm)-1);break;
+ case 0x8378700fu: /* x11b33 */ r[t]=A&0x7ffu;break;
+ case 0x48c8eba3u: /* bmski33 */ r[t]=T&(1u<<(d.imm&31));break;
+ case 0xb0159b51u: /* fexti33 */ r[t]=T&((2u<<(d.imm&31))-1);break;
  case 0xd8386c7au: /* slt */ r[t]=A<B;break;
  case 0x69d2122bu: /* slts */ r[t]=(int32_t)A<(int32_t)B;break;
  case 0x73d221e9u: /* slti */ r[t]=A<(uint32_t)d.imm;break;

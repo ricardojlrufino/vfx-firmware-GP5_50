@@ -99,7 +99,8 @@ int nds32_exec32(nds32_cpu *c,uint32_t w,uint32_t *next) {
  case 0x1d: {
   /* Register range excludes fp/gp/lp/sp: the four enable bits select them.
    * Range 31..31 is the architectural empty range used by leaf prologues. */
-  if(w&3)return -1;
+  if((w&3)!=0&&(w&3)!=2)return -1;   /* low bits 2 = 'zb' variant (lmwzb/smwzb): store stops after the first zero byte */
+  int zb=(w&3)==2;
   unsigned mask=(w>>6)&15,regs[32],n=0;
   if(t<=b&&t<28){if(b>=28)return -1;for(unsigned r=t;r<=b;r++)regs[n++]=r;}
   else if(t!=31||b!=31)return -1;
@@ -107,6 +108,17 @@ int nds32_exec32(nds32_cpu *c,uint32_t w,uint32_t *next) {
   int dec=!!(w&8),after=!!(w&16),modify=!!(w&4),store=!!(w&32);
   /* Address modes describe when base changes; registers remain ascending. */
   addr=dec?x-4*n+(after?0:4):x+(after?4:0);
+  if(zb&&store){
+   int done=0;
+   for(unsigned i=0;i<n&&!done;i++){
+    uint32_t val=c->r[regs[i]];
+    for(unsigned k=0;k<4&&!done;k++){
+     uint8_t byte=(uint8_t)(val>>(8*k));
+     nds32_write(c,addr+4*i+k,1,byte);if(c->status)return 0;
+     if(byte==0)done=1;
+    }
+   }
+  } else
   for(unsigned i=0;i<n;i++) {
    transfer(c,regs[i],addr+4*i,4,store,0);if(c->status)return 0;
   }
@@ -159,7 +171,24 @@ int nds32_exec32(nds32_cpu *c,uint32_t w,uint32_t *next) {
   default:return -1;
   }c->r[t]=v;return 0;
  case 0x21:
+  if((w&0x7f)==0x4e){ /* ffbi Rt,Ra,imm8 (imm8 = bits 14:7) */
+   unsigned imm=(w>>7)&0xff;v=0;
+   for(unsigned i=0;i<4;i++)if(((x>>(8*i))&0xff)==imm){v=(uint32_t)((int)i-4);break;}
+   c->r[t]=v;return 0;}
   switch(w&1023) {
+  /* Andes byte-search ops: result = (byte index, 0 = least significant) - 4, or 0 when nothing is found */
+  case 0x0e:case 0x0f:case 0x17:case 0x4f:{
+   int found=0;unsigned sub=w&1023;int idx=0;
+   for(int i=0;i<4;i++){
+    unsigned xa=(x>>(8*i))&0xff,xb=(y>>(8*i))&0xff,hit;
+    if(sub==0x0e)hit=xa==(y&0xff);
+    else if(sub==0x0f||sub==0x4f)hit=xa!=xb;
+    else hit=(xa!=xb)||xa==0;
+    if(hit){found=1;idx=i;if(sub!=0x4f)break;}
+   }
+   c->r[t]=found?(uint32_t)(idx-4):0;return 0;}
+  case 0x20:c->r[t]=c->usr[(w>>10)&1023];return 0;                  /* mfusr */
+  case 0x21:c->usr[(w>>10)&1023]=c->r[t];return 0;                  /* mtusr */
   case 0:v=(int32_t)x>(int32_t)y?x:y;break;
   case 1:v=(int32_t)x<(int32_t)y?x:y;break;
   case 2:v=(uint32_t)(((int64_t)(int32_t)x+(int32_t)y+1)>>1);break;
@@ -179,6 +208,16 @@ int nds32_exec32(nds32_cpu *c,uint32_t w,uint32_t *next) {
   case 0x69:putpair(c,t,(uint64_t)x*y);return 0;
   case 0x73:v=c->r[t]+x*y;break;case 0x75:v=c->r[t]-x*y;break;
   case 0xb8:v=(uint32_t)(((int64_t)(int32_t)x*(int32_t)y)>>32);break;
+  case 0xc8:case 0xc9:case 0xca:case 0xcb:{ /* DSP ext pkxx16: Rt = {Ra.H[hi] : Rb.H[lo]}; 0xcb bb, 0xca bt, 0xc9 tb, 0xc8 tt */
+   unsigned sub=w&3;   /* bit1: Ra half (1 = bottom), bit0: Rb half (1 = bottom) */
+   uint32_t hi=(x>>((sub&2)?0:16))&0xffff,lo=(y>>((sub&1)?0:16))&0xffff;
+   v=hi<<16|lo;break;}
+  case 0x8f:case 0x9f:{ /* DSP ext: sunpkd8xy / zunpkd8xy, Rb field selects (hi,lo) byte: 810 820 830 831 832 */
+   static const unsigned char hl[5][2]={{1,0},{2,0},{3,0},{3,1},{3,2}};
+   if(b>4)return -1;
+   uint32_t hi=(x>>(8*hl[b][0]))&0xff,lo=(x>>(8*hl[b][1]))&0xff;
+   if(!(w&0x10)){hi=(uint32_t)(int32_t)(int8_t)hi&0xffff;lo=(uint32_t)(int32_t)(int8_t)lo&0xffff;}
+   v=hi<<16|lo;break;}
   default:return -1;
   }c->r[t]=v;return 0;
  case 0x22:c->r[t]=(uint32_t)sx32(w&0xfffff,20);return 0;
@@ -187,7 +226,9 @@ int nds32_exec32(nds32_cpu *c,uint32_t w,uint32_t *next) {
   if(w&0x1000000)c->r[30]=c->pc+4;
   *next=c->pc+((uint32_t)sx32(w&0xffffff,24)<<1);return 0;
  case 0x25:
-  if((w&0x7fff)!=0&&(w&0x7fff)!=0x20&&(w&0x7fff)!=1)return -1;
+  { unsigned op=w&0x3ff; /* rb (bits 14:10) is the target; low bits select jr / jral / ret (bit 5 = return hint) */
+   if(op==3){uint32_t tgt=y;c->r[t]=c->pc+4;if(tgt)*next=tgt;return 0;}   /* jralnez: link always written, jump only if Rb!=0 */
+   if(op!=0&&op!=1&&op!=0x20&&op!=0x21)return -1; }
   *next=y;if(w&1)c->r[t]=c->pc+4;return 0;
  case 0x26:
   if((c->r[t]==x)!=!!(w&0x4000))*next=c->pc+((uint32_t)sx32(w&0x3fff,14)<<1);
@@ -212,12 +253,27 @@ int nds32_exec32(nds32_cpu *c,uint32_t w,uint32_t *next) {
   return 0;
  case 0x2e:c->r[t]=x<(uint32_t)imm;return 0;
  case 0x2f:c->r[t]=(int32_t)x<imm;return 0;
- case 0x32:
-  if((w&31)==2)c->r[t]=c->sr[(w>>10)&1023];
-  else if((w&31)==3)c->sr[(w>>10)&1023]=c->r[t];
-  else if(w==0x64000008||w==0x64000009){} /* dsb / isb */
-  else return -1;
-  return 0;
+ case 0x32: {
+  /* SYS group. Cache, TLB, barriers and power-down have no architectural effect on this flat,
+   * identity-mapped machine model: they are accepted as no-ops (documented in README). */
+  unsigned sub=w&1023;
+  if(sub==2){unsigned i=(w>>10)&1023;c->r[t]=(i==0xc9&&c->irq_delivery)?c->irq_pending:c->sr[i];return 0;}   /* mfsr */
+  if(sub==3){ /* mtsr; INT_PEND2 (0xc9) is write-1-to-clear on the pending lines */
+   unsigned i=(w>>10)&1023;
+   if(i==0xc9&&c->irq_delivery){c->irq_pending&=~c->r[t];}
+   else{c->sr[i]=c->r[t];}
+   return 0;
+  }
+  if(sub==0x43){ /* setgie.e / setgie.d: PSW.GIE is bit 0 of PSW (sr 0x80) */
+   if(w&0x100000)c->sr[0x80]|=1;else c->sr[0x80]&=~1u;return 0;}
+  if(sub==8||sub==9)return 0;                                      /* dsb / isb */
+  if((sub&0x1f)==0xa){c->usr[1022]++;return 0;}                    /* break #n: SDK trap markers; no-op, counted in usr[1022] */
+  if((sub&0x3f)==0x2e)return 0;                                    /* tlbop (identity map; no TLB model) */
+  if((sub&0x1f)==1)return 0;                           /* cctl (no cache model) */
+  if(sub==4){*next=c->sr[0xa9];c->sr[0x80]=c->sr[0x81];c->sr[1022]=0;return 0;}  /* sr[1022]: emulator-private 'interrupt in service' flag */   /* iret: pc=IPC, PSW=IPSW */
+  if(sub==0||sub==0x20){if(c->irq_delivery)c->status=NDS32_WFI;return 0;} /* standby: idle until an interrupt (the host advances time) */
+  return -1;
+ }
  case 0x33:c->r[t]=x&~(w&32767);return 0;
  case 0x35: {
   unsigned sub=w&1023;
