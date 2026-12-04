@@ -36,8 +36,34 @@ Dois níveis, escolher conforme o que o emulador cobrir:
 1. **Alto:** desviar `0x40786` e copiar `color_p` para um framebuffer 160×128 em `area`. Não precisa de SPI nem GPIO do LCD.
 2. **Baixo:** desviar `0x63662` e seguir o D/C por `0x12220/0x12230`; reproduz o ST7735 de verdade (inclui o init).
 
+## Passo 2: teclas, encoders e LEDs (feito, só análise)
+
+**A entrada não passa pelo LVGL** (não há `lv_indev` nas strings): o LVGL só desenha. Os eventos vão para uma fila própria e são despachados ao "WinManager", que chama o callback de cada janela (`Dlg*`).
+
+Cadeia, de baixo para cima:
+
+| Camada | Função | O que faz |
+|---|---|---|
+| GPIO | `0x12220` / `0x12230` / `0x5fbec` | set / clear / leitura de bit em **registradores mapeados em `0x40010000 + 4*grupo`** (grupo 1 = `0x40010004`, `0xC` = `0x40010030`, `0xD` = `0x40010034`, `0` = `0x40010000`) |
+| Registrador de deslocamento | `0x48e72(_, out, in, 2)` | por bit-bang, **desloca 2 bytes para fora (`out` = `gp-0xCAD8`, LEDs) e 2 bytes para dentro (`in` = `gp-0xCADC`, teclas/encoders)**. Latch: grupo 1 bit `0x20000`; dado de saída: grupo 1 bit `0x10000000`; clock: grupo `0xD` bit `0x20`; dado de entrada: leitura do grupo `0xC` bit `0x10` |
+| Snapshot | `CtrlPinUpdate` `0x482be` (tarefa) e `0x4830a` (ISR); `CtrlPinReadPin` `0x4838c(pino 0–15)`; `0x4835a(porta 0–1)` | o bit lido é o nível do pino; **tecla pressionada = 0** |
+| Teclas físicas | `0x17e8a` monta a palavra de 32 bits (bits 0–15 = snapshot; bit 11 = grupo 0 bit `0x8000`; bits 16/17 = pedais de expressão); `0x17bf8` detecta bordas | |
+| `KeyCheck` | `0x15cfc` (e `0x15bc2`): 9 teclas, debounce, combinações; pinos **6, 12, 13, 14** → bits 1, 3, 4, 5 do bitmap `gp-0xCBA0` | evento tipo 2 via `0x17842(2, tecla, …)` |
+| Encoder PARA (quadratura) | `0x49b52`: pinos **8 e 9**, com filtro de 10 amostras | evento tipo 5, sentido 0–3 |
+| `EncCore` | `0x157c4`, `0x157fc`, `0x15922`: 4 encoders (L/M/R KNOB e PARA) lidos pelos GPIO do grupo 0 | evento tipo 3 (a cada 10 ticks, delta) |
+| Evento | `0x17842(tipo, id, u16, u32)` → fila de 8 bytes em `gp-0xCB84` (`0x16e26` põe, `0x16e52` tira) | |
+| Despacho | `0x17632` (chamado de `0x27ae4`) tira da fila e chama o callback da janela atual (tabela em `gp-0x407C`, 12 bytes por janela, até 32 janelas) | |
+| Tarefa de varredura | `0x49c58`, a cada tick (os encoders só a cada 10) | |
+
+Nomes das teclas pelo teste de fábrica (strings): PARA, SAVE, EXIT, GLOBAL, DRUM, FS (footswitch); encoders PARA, L/M/R KNOB. **O mapa pino → tecla ainda não está completo** (só os pinos 6, 8, 9, 12, 13, 14 estão identificados).
+
+### Como injetar entrada (ordem de preferência)
+1. **Desviar `0x48e72`**: o stub preenche `in[0..1]` com o estado do teclado do PC (bit alto = solto, 0 = pressionado) e lê `out[0..1]` para desenhar os LEDs. Cobre teclas, a quadratura do PARA e os LEDs de uma vez.
+2. Para os 4 encoders do `EncCore` e a palavra de `0x17e8a`, modelar os bits de GPIO do grupo 0 (`0x40010000`) e `0x8000`.
+3. Alternativa de maior fidelidade: modelar o MMIO do GPIO em `0x40010000` e o registrador de deslocamento pino a pino.
+
 ## Próximos passos
-- Achar o driver de teclas/encoders: `KeyCheck.c`, `Encoder.c`, `gpio_key.c` (strings em `0xC3F34`+). Descobrir como eventos chegam ao LVGL (`indev`).
+- Completar o mapa pino → tecla (bits 0, 2, 6, 7, 8 do `KeyCheck`; encoders do grupo 0) pela tabela de `0x17bf8`/`0x15cfc` e pelos testes de fábrica ("Please Test Key …").
 - Achar o tick do FreeRTOS e quais periféricos o boot toca antes de `0x279c8`.
 - Interpretador NDS32 e validação contra `nds32le-elf-run`.
 - Confirmar no pedal real (resolução, cores, ordem R/B).
