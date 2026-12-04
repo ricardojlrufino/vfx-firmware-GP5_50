@@ -55,7 +55,40 @@ Cadeia, de baixo para cima:
 | Despacho | `0x17632` (chamado de `0x27ae4`) tira da fila e chama o callback da janela atual (tabela em `gp-0x407C`, 12 bytes por janela, até 32 janelas) | |
 | Tarefa de varredura | `0x49c58`, a cada tick (os encoders só a cada 10) | |
 
-Nomes das teclas pelo teste de fábrica (strings): PARA, SAVE, EXIT, GLOBAL, DRUM, FS (footswitch); encoders PARA, L/M/R KNOB. **O mapa pino → tecla ainda não está completo** (só os pinos 6, 8, 9, 12, 13, 14 estão identificados).
+Nomes das teclas pelo teste de fábrica (strings): PARA, SAVE, EXIT, GLOBAL, DRUM, FS (footswitch); encoders PARA, L/M/R KNOB. O mapa completo está na subseção seguinte.
+
+### Mapa de pinos (passo 3, só análise; coerente entre quatro funções)
+
+Os registradores `0x40010000 + 4*grupo` coincidem com o GPIO do OpenGP5 (`hal/gpio.h`): grupo 0 = entrada da porta A, grupo 1 = saída da porta A, grupo `0xC` = entrada da porta B, grupo `0xD` = saída da porta B.
+
+**Registrador de deslocamento (`0x48e72`):** latch = A17, dado de saída = A28, clock = B5, dado de entrada = B4. O snapshot de 16 bits fica em `in[0]` (pinos 0–7) e `in[1]` (pinos 8–15). **Nível 0 = acionado.**
+
+| Entrada | Onde | Evidência |
+|---|---|---|
+| Encoder **M KNOB** (id 2) | pinos 0, 1 do snapshot (A, B) | `0x157fc` caso 2 |
+| Encoder **R KNOB** (id 3) | pinos 2, 3 | `0x157fc` caso 3 |
+| Encoder **L KNOB** (id 1) | pinos 4, 5 | `0x157fc` caso 1 |
+| Encoder **PARA** (id 0) | **GPIO direto**, `B_IN` bits 2 e 3 (nos dois em 1 no detent, como no GP-5) | `0x157fc` caso 0; OpenGP5 |
+| Tecla **DRUM** (id 6) | pino 6 | `0x15bc2`, tabela `0x12da10` |
+| Tecla **EXIT** (id 3) | pino 7 | tabela `0x12da10` |
+| Tecla **PARA** (push, id 2) | **GPIO direto**, `A_IN` bit 15 (`0x8000`), que o `0x17e8a` copia para o bit 11 da palavra | `0x17e8a` |
+| Tecla **GLOBAL** (id 4) | pino 12 | `0x15bc2`, `0x12da10` |
+| Tecla **SAVE** (id 5) | pino 13 | idem |
+| Footswitch **FS1** (id 0) | pino 14 | idem |
+| Footswitch **FS2** (id 1) | pino 15 | idem |
+| Quadratura tipo 5 | pinos 8, 9 (`0x49b52`, filtro de 10 amostras) | **papel desconhecido** (não é um dos 4 encoders) |
+| Pino 10 | **não usado** na máscara de teclas | desconhecido |
+| EXP1 / EXP2 (ids 7, 8) | bits 16/17 da palavra; vêm do ADC (`0x480be(canal) == 1`), não do GPIO | `0x17e8a` |
+
+Como foi fechado: a máscara de teclas de `0x17e8a` é `0xF8C0` (bits 6, 7, 11–15; mais 16 e 17 conforme o modo de EXP); a tabela `0x12da10` converte o índice do bit no id de tecla (`FF FF FF FF FF FF 06 03 FF FF FF 02 04 05 00 01 07 08`); a tabela `0xd6814` converte o id no item do teste de fábrica (id 0→FS, 1→FS, 2→PARA, 3→EXIT, 4→GLOBAL, 5→SAVE, 6→DRUM, bate com as strings "Please Test Key …"); `0xd6860` dá encoder 0..3 → PARA, L, M, R. O `KeyCheck` (`0x15c36`) confirma por outro caminho: slots 1, 3, 4, 5 = ids 6, 4, 5, 0 nos pinos 6, 12, 13, 14.
+
+**Combinações:** FS1 + FS2 (`0x17e68(14, 15)`) gera id `0x80`; no `KeyCheck`, GLOBAL + SAVE gera `0x85` e DRUM + FS1 gera `0x86` (code 4, com tempos de 500 e 1000 ms).
+
+**Códigos de evento (inferidos do `0x17bf8`, sem teste):** 1 = acionou, 3 = clique curto (reportado ao soltar), 6 = clique longo, 4 = combinação. O limite curto/longo está em `gp-0xDB20` (ajustado por `0x17bce`).
+
+**Receita do stub do `0x48e72`:** copiar para `in[0]` e `in[1]` os 16 bits com 1 = solto e 0 = acionado; os encoders de 2 bits (M, R, L) avançam em código Gray (00→01→11→10) com os dois em 1 no detent, o mesmo vale para o PARA em `B_IN`. Para o PARA e o push do PARA, o stub não basta: é preciso devolver `B_IN` bits 2/3 e `A_IN` bit 15 nas leituras de `0x5fbec` / `0x40010000`.
+
+**Laço principal (para o próximo passo):** `FUN_00027af0` roda a inicialização e o laço: `17bd4` (registra o callback `0x27928`), `17e68(0xE, 0xF)`, `15c36`, `159e2`, depois `3c06c`, `39efa(1)` (LVGL), `5cb88(1)` (delay), `27ae4` (despacha eventos, `0x17632`), `45a48`, `46a0a`. A varredura de teclas está em `0x49c58`, em outra tarefa.
 
 ### Como injetar entrada (ordem de preferência)
 1. **Desviar `0x48e72`**: o stub preenche `in[0..1]` com o estado do teclado do PC (bit alto = solto, 0 = pressionado) e lê `out[0..1]` para desenhar os LEDs. Cobre teclas, a quadratura do PARA e os LEDs de uma vez.
@@ -63,7 +96,7 @@ Nomes das teclas pelo teste de fábrica (strings): PARA, SAVE, EXIT, GLOBAL, DRU
 3. Alternativa de maior fidelidade: modelar o MMIO do GPIO em `0x40010000` e o registrador de deslocamento pino a pino.
 
 ## Próximos passos
-- Completar o mapa pino → tecla (bits 0, 2, 6, 7, 8 do `KeyCheck`; encoders do grupo 0) pela tabela de `0x17bf8`/`0x15cfc` e pelos testes de fábrica ("Please Test Key …").
+- Descobrir o papel da quadratura tipo 5 (pinos 8, 9) e do pino 10.
 - Achar o tick do FreeRTOS e quais periféricos o boot toca antes de `0x279c8`.
 - Interpretador NDS32 e validação contra `nds32le-elf-run`.
 - Confirmar no pedal real (resolução, cores, ordem R/B).
