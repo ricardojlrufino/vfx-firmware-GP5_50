@@ -72,6 +72,9 @@ How it works:
   `gp-13780` / `gp-10824`). The emulator answers these two queries from `work/gp50-v1.1.0/sec_66.bin` (DSP flash `0x114000`, records from
   `+0x10`: 0-40 cabs, 41-120 Tone Clone; Tone Clone indices restart at 0) by writing the record where the real reply handlers
   (`0x19c9a` / `0x1a052`) would. Without it the EFFECT row of CAB and N->S is blank.
+  User IRs / NAM captures: `python3 -I tools/gp50_read_slots.py` (read-only, sends only `12 20` and `12 24`; protocol from the
+  ho-tone-assistant `valeton-gp5-50` plugin) saves `work/gp50-v1.1.0/dump/slots_0x20.bin|0x24.bin`; if present, `run_app.py` overrides the
+  names of the slots the pedal reports as filled (IR slots 21-40, NAM 0-79).
 * Encoders are Gray rings ((1,1),(0,1),(0,0),(1,0)), 4 phases per click, each phase held 12 ms.
 * Addresses: CPU address = file offset + 0x10000. `jal` targets printed in `work/.../sec_62.dis` are *file offsets*.
 * Not modelled: audio/DSP, Bluetooth, UART, USB, other timers, expression-pedal ADC (reads 0).

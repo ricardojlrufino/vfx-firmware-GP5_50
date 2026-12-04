@@ -17,6 +17,7 @@ from nds32 import CPU
 ROOT = HERE.parent
 FW62 = ROOT / 'work/gp50-v1.1.0/sec_62.bin'
 FW65 = ROOT / 'work/gp50-v1.1.0/sec_65.bin'
+DUMP_DIR = ROOT / 'work/gp50-v1.1.0/dump'          # optional: replies of tools/gp50_read_slots.py (slots_0x20.bin / slots_0x24.bin)
 FW66 = ROOT / 'work/gp50-v1.1.0/sec_66.bin'     # DSP-side data (DSP flash 0x114000): cab / Tone Clone records
 FLASH_SIZE = 0x200000
 APP_FLASH, DATA_FLASH = 0x10000, 0x190000
@@ -328,18 +329,33 @@ class Machine:
             return
         data = FW66.read_bytes()
 
-        def query(table, first, count):
+        def user_names(sel, n):            # reply of the read 0x12 <sel>: [12 sel][n flags, 0 = loaded][n x name16]
+            f = DUMP_DIR / ('slots_0x%02x.bin' % sel)
+            if not f.exists():
+                return {}
+            d = f.read_bytes()
+            out = {}
+            for i in range(n):
+                name = d[2 + n + i * 16:2 + n + i * 16 + 16].split(b'\0')[0]
+                if name and (sel != 0x20 or d[2 + i] == 0):
+                    out[i] = name
+            return out
+        irs, nams = user_names(0x20, 20), user_names(0x24, 80)
+
+        def query(table, first, count, names, base):
             def f(cpu):
                 i = cpu.r[0] & 0xff
                 if i < count:
                     rec = bytearray(data[0x10 + (first + i) * 0x48:0x10 + (first + i + 1) * 0x48])
                     rec[0:2] = i.to_bytes(2, 'little')          # reply index (Tone Clone ids restart at 0)
+                    if i - base in names:                        # a slot the user filled: real name from the pedal
+                        rec[8:24] = names[i - base][:15].ljust(16, b'\0')
                     cpu.write_bytes(table + i * 0x48 + 2, bytes(rec))
                     cpu.write_bytes(table + 1, b'\x01')           # 'has entries' flag set by the handlers
                 cpu.r[0] = 0
             return f
-        self.hook(0x19990, query(GP - 13780, 0, 41), 'dsp_cab_query')
-        self.hook(0x19d42, query(GP - 10824, 41, 80), 'dsp_tone_query')
+        self.hook(0x19990, query(GP - 13780, 0, 41, irs, 21), 'dsp_cab_query')
+        self.hook(0x19d42, query(GP - 10824, 41, 80, nams, 0), 'dsp_tone_query')
 
     def boot_gui(self):
         """Bypass MainApp (BT/DSP heavy): start from reset, run the startup routine + GUI task + input tasks."""
