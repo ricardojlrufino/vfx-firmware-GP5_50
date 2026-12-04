@@ -1,0 +1,69 @@
+diff --git a/tools/j7_nudge.py b/tools/j7_nudge.py
+index cdb0ede..368f45c 100644
+--- a/tools/j7_nudge.py
++++ b/tools/j7_nudge.py
+@@ -18,8 +18,9 @@ no longer needed.
+   python3 tools/j7_nudge.py nudge      the fix above (the pedal in update mode, stalled)
+ 
+ Needs OpenOCD (0.11 or newer) and an FT232H board wired to J7: AD0 -> pin 3 (SWCLK), AD1 through ~470 ohm and AD2
+-directly -> pin 4 (SWDIO), GND -> pin 1. --adapter esp-prog for an ESP-Prog (FT2232H, same pins); --openocd PATH if
+-`openocd` isn't on the PATH.
++directly -> pin 4 (SWDIO), GND -> pin 1. --adapter esp-prog for an ESP-Prog (FT2232H, same pins); --adapter picoprobe
++for a Pi Pico running picoprobe/debugprobe (SWCLK=GPIO2 -> pin 3, SWDIO=GPIO3 -> pin 4, GND -> pin 1, no resistor:
++it drives SWDIO as one real pin, not two FTDI pins tied together); --openocd PATH if `openocd` isn't on the PATH.
+ 
+ Nothing from Valeton's firmware is in this file: the table is read from the pedal and compared with a SHA-256.
+ """
+@@ -29,12 +30,7 @@ OPENOCD_CFG = """
+ gdb_port disabled
+ telnet_port disabled
+ tcl_port {port}
+-adapter driver ftdi
+-ftdi vid_pid {vid_pid}
+-ftdi channel 0
+-ftdi layout_init 0x0008 0x0003
+-ftdi layout_signal SWD_EN -data 0x0000
+-ftdi layout_signal SWDIO_OE -data 0x0000
++{driver_cfg}
+ transport select swd
+ adapter speed 100
+ swd newdap gp5 cpu -expected-id 0x00000000
+@@ -43,7 +39,28 @@ target create gp5.cpu cortex_m -dap gp5.dap
+ init
+ """
+ 
+-ADAPTERS = {"ft232h": "0x0403 0x6014", "esp-prog": "0x0403 0x6010"}   # FTDI USB ids; the same pins (AD0..AD2)
++FTDI_CFG = """\
++adapter driver ftdi
++ftdi vid_pid {vid_pid}
++ftdi channel 0
++ftdi layout_init 0x0008 0x0003
++ftdi layout_signal SWD_EN -data 0x0000
++ftdi layout_signal SWDIO_OE -data 0x0000
++"""
++
++CMSIS_DAP_CFG = """\
++adapter driver cmsis-dap
++cmsis_dap_vid_pid {vid_pid}
++"""
++
++# FTDI boards share one pinout (AD0..AD2); a CMSIS-DAP probe (e.g. a Pico running picoprobe/debugprobe) uses its
++# own SWCLK/SWDIO pins instead (SWCLK=GPIO2, SWDIO=GPIO3 on the default picoprobe/debugprobe build) and needs no
++# resistor, since it drives SWDIO as one real bidirectional pin rather than two FTDI pins tied together.
++ADAPTERS = {
++    "ft232h": FTDI_CFG.format(vid_pid="0x0403 0x6014"),
++    "esp-prog": FTDI_CFG.format(vid_pid="0x0403 0x6010"),
++    "picoprobe": CMSIS_DAP_CFG.format(vid_pid="0x2e8a 0x000c"),
++}
+ 
+ 
+ def explain_failure(out):
+@@ -83,7 +100,7 @@ class OpenOCD:
+     def __init__(self, exe, port=6666, adapter="ft232h"):
+         self.port = port
+         self.cfg = tempfile.NamedTemporaryFile("w", suffix=".cfg", delete=False)
+-        self.cfg.write(OPENOCD_CFG.format(port=port, vid_pid=ADAPTERS[adapter])); self.cfg.close()
++        self.cfg.write(OPENOCD_CFG.format(port=port, driver_cfg=ADAPTERS[adapter])); self.cfg.close()
+         self.proc = subprocess.Popen([exe, "-f", self.cfg.name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                      text=True)
+         self.sock = None

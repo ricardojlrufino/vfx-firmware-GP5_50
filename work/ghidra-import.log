@@ -1,0 +1,136 @@
+openjdk version "25.0.5.1" 2026-11-17 LTS
+OpenJDK Runtime Environment Temurin-25.0.5.1+2 (build 25.0.5.1+2-LTS)
+OpenJDK 64-Bit Server VM Temurin-25.0.5.1+2 (build 25.0.5.1+2-LTS, mixed mode)
+INFO  Using log config file: jar:file:/media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml (LoggingInitialization)  
+INFO  Using log file: /home/ricardo/.config/ghidra/ghidra_12.2_PUBLIC/application.log (LoggingInitialization)  
+INFO  Loading user preferences: /home/ricardo/.config/ghidra/ghidra_12.2_PUBLIC/preferences (Preferences)  
+INFO  Searching for classes... (ClassSearcher)  
+INFO  Class search complete (698 ms) (ClassSearcher)  
+INFO  Initializing SSL Context (DefaultSSLContextInitializer)  
+INFO  Initializing Random Number Generator... (SecureRandomFactory)  
+INFO  Random Number Generator initialization complete: NativePRNGNonBlocking (SecureRandomFactory)  
+INFO  Loaded 113 trusted CA certificate(s) from /etc/ssl/certs/ca-certificates.crt (UnixSystemTrustKeyStoreUtil)  
+INFO  Loaded 113 trusted CA certificates from the OS trust store. (DefaultTrustManagerFactory)  
+INFO  Loaded 117 trusted CA certificates from the Java default trust store. (DefaultTrustManagerFactory)  
+INFO  Starting cache cleanup: /var/tmp/ricardo-ghidra/fscache2 (FileCacheMaintenanceDaemon)  
+INFO  Finished cache cleanup, estimated storage used: 0 (FileCacheMaintenanceDaemon)  
+INFO  Headless startup complete (2193 ms) (AnalyzeHeadless)  
+INFO  Class searcher loaded 224 extension points (115 false positives) (ClassSearcher)  
+INFO  HEADLESS Script Paths:
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Processors/DATA/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Processors/JVM/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/FunctionID/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/Swift/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/Decompiler/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/Base/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Processors/PIC/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/PyGhidra/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/BytePatterns/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/DecompilerDependent/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/BSim/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/PDB/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/FileFormats/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Processors/8051/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Debug/Debugger/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Processors/Atmel/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/Ghidra/Features/VersionTracking/ghidra_scripts (HeadlessAnalyzer)  
+INFO  HEADLESS: execution starts (HeadlessAnalyzer)  
+INFO  Creating project: /media/ricardo/Work/Testes/Matribox1_WebController/Fw_RevEng/GP-5-50/GP50/work/ghidra-proj/gp50 (HeadlessAnalyzer)  
+INFO  Creating project: /media/ricardo/Work/Testes/Matribox1_WebController/Fw_RevEng/GP-5-50/GP50/work/ghidra-proj/gp50 (DefaultProject)  
+INFO  REPORT: Processing input files:  (HeadlessAnalyzer)  
+INFO       project: /media/ricardo/Work/Testes/Matribox1_WebController/Fw_RevEng/GP-5-50/GP50/work/ghidra-proj/gp50 (HeadlessAnalyzer)  
+INFO  IMPORTING: file:///media/ricardo/Work/Testes/Matribox1_WebController/Fw_RevEng/GP-5-50/GP50/work/gp50-v1.1.0/sec_62.bin (HeadlessAnalyzer)  
+INFO  Successfully applied "-loader-baseAddr" to "Base Address" (old: "null", new: "0x10000") (ProgramLoader)  
+INFO  Using Loader: Raw Binary (ProgramLoader)  
+INFO  Using Language/Compiler: NDS32:LE:32:default:default (ProgramLoader)  
+INFO  Using Library Search Path: [., /bin, /lib, /lib64, /lib/x86_64-linux-gnu, /lib/aarch64-linux-gnu, /usr/bin, /usr/lib, /usr/X11R6/bin, /usr/X11R6/lib, /usr/java/packages/lib, /usr/lib64] (ProgramLoader)  
+INFO  IMPORTING: Loaded 0 additional files (HeadlessAnalyzer)  
+INFO  ANALYZING all memory and code: file:///media/ricardo/Work/Testes/Matribox1_WebController/Fw_RevEng/GP-5-50/GP50/work/gp50-v1.1.0/sec_62.bin (HeadlessAnalyzer)  
+WARN  Decompiling ram:0005117c, pcode error at ram:000511e1: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0005117c, pcode error at ram:0005bf1d: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0005117c, pcode error at ram:0005951f: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0005117c, pcode error at ram:0005d01f: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0005117c, pcode error at ram:00051758: Unable to resolve constructor at ram:00051758 (DecompileCallback)  
+WARN  Decompiling ram:000514c0, pcode error at ram:0005250a: Unable to resolve constructor at ram:0005250a (DecompileCallback)  
+WARN  Decompiling ram:000514c0, pcode error at ram:000611e4: Unable to resolve constructor at ram:000611e4 (DecompileCallback)  
+WARN  Decompiling ram:000514c0, pcode error at ram:00052522: Unable to resolve constructor at ram:00052522 (DecompileCallback)  
+WARN  Decompiling ram:000514c0, pcode error at ram:00051e82: Unable to resolve constructor at ram:00051e82 (DecompileCallback)  
+WARN  Decompiling ram:000514c0, pcode error at ram:00051525: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0005b128, pcode error at ram:0005b242: Unable to resolve constructor at ram:0005b242 (DecompileCallback)  
+WARN  Decompiling ram:0005b128, pcode error at ram:0005b27e: Unable to resolve constructor at ram:0005b27e (DecompileCallback)  
+WARN  Decompiling ram:0005b128, pcode error at ram:0005b200: Unable to resolve constructor at ram:0005b200 (DecompileCallback)  
+WARN  Decompiling ram:0005b128, pcode error at ram:0005b1ce: Unable to resolve constructor at ram:0005b1ce (DecompileCallback)  
+WARN  Decompiling ram:0005b128, pcode error at ram:0005b170: Unable to resolve constructor at ram:0005b170 (DecompileCallback)  
+WARN  Decompiling ram:000aa214, pcode error at ram:000aa240: Unable to resolve constructor at ram:000aa240 (DecompileCallback)  
+WARN  Decompiling ram:000aa214, pcode error at ram:000b000d: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:000aa214, pcode error at ram:000ab80d: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:000aa214, pcode error at ram:000ab30d: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:00050314, pcode error at ram:00053a5d: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:00050314, pcode error at ram:0005092a: Unable to resolve constructor at ram:0005092a (DecompileCallback)  
+WARN  Decompiling ram:00050314, pcode error at ram:0005395d: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:00050314, pcode error at ram:0005385d: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:00050314, pcode error at ram:0005375d: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:000aa214, pcode error at ram:000b0e0d: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0004fe0c, pcode error at ram:00053655: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0004fe0c, pcode error at ram:00053555: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0004fe0c, pcode error at ram:00053455: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0004fe0c, pcode error at ram:000502ac: Unable to resolve constructor at ram:000502ac (DecompileCallback)  
+WARN  Decompiling ram:0004fe0c, pcode error at ram:00053355: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:00050610, pcode error at ram:000507d6: Unable to resolve constructor at ram:000507d6 (DecompileCallback)  
+WARN  Decompiling ram:00050610, pcode error at ram:00050675: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:00052044, pcode error at ram:00059495: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:00052044, pcode error at ram:0005b7d2: Unable to resolve constructor at ram:0005b7d2 (DecompileCallback)  
+WARN  Decompiling ram:00052044, pcode error at ram:000540e5: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:00052044, pcode error at ram:0005f1fd: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:00052044, pcode error at ram:00053a5f: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:00050610, pcode error at ram:00059e3d: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:000533d4, pcode error at ram:00054316: Unable to resolve constructor at ram:00054316 (DecompileCallback)  
+WARN  Decompiling ram:000533d4, pcode error at ram:0005aec5: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:000533d4, pcode error at ram:0005bfad: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0005b33c, pcode error at ram:0005b440: Unable to resolve constructor at ram:0005b440 (DecompileCallback)  
+WARN  Decompiling ram:0005b33c, pcode error at ram:0005b40e: Unable to resolve constructor at ram:0005b40e (DecompileCallback)  
+WARN  Decompiling ram:0005b33c, pcode error at ram:0005b386: Unable to resolve constructor at ram:0005b386 (DecompileCallback)  
+WARN  Decompiling ram:0001fc78, pcode error at ram:00020c71: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0001fc78, pcode error at ram:0001fe19: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0001fc78, pcode error at ram:0001fcdd: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0001fc78, pcode error at ram:0002009b: Invalid instruction address (improperly aligned) (DecompileCallback)  
+WARN  Decompiling ram:0001fc78, pcode error at ram:00020115: Invalid instruction address (improperly aligned) (DecompileCallback)  
+INFO  Packed database cache: /var/tmp/ricardo-ghidra/packed-db-cache (PackedDatabaseCache)  
+INFO  Applied data type archive: generic_clib (ApplyDataArchiveAnalyzer)  
+INFO  -----------------------------------------------------
+    ASCII Strings                              0.210 secs
+    Apply Data Archives                        0.536 secs
+    Call-Fixup Installer                       0.029 secs
+    Create Address Tables                      0.168 secs
+    Create Address Tables - One Time           0.382 secs
+    Create Function                            0.810 secs
+    Data Reference                             0.099 secs
+    Decompiler Switch Analysis                11.219 secs
+    Demangler GNU                              0.048 secs
+    Disassemble                                2.389 secs
+    Disassemble Entry Points                   0.001 secs
+    Embedded Media                             0.039 secs
+    External Entry References                  0.000 secs
+    Function ID                                0.022 secs
+    Function Start Search                      0.057 secs
+    NDS32 Constant Reference Analyzer          2.605 secs
+    Non-Returning Functions - Discovered       0.317 secs
+    Reference                                  0.417 secs
+    Shared Return Calls                        0.264 secs
+    Source Language Support                    0.001 secs
+    Stack                                      2.423 secs
+    Subroutine References                      0.305 secs
+    Subroutine References - One Time           0.000 secs
+-----------------------------------------------------
+     Total Time   22 secs
+-----------------------------------------------------
+ (AutoAnalysisManager)  
+INFO  REPORT: Analysis succeeded for file: file:///media/ricardo/Work/Testes/Matribox1_WebController/Fw_RevEng/GP-5-50/GP50/work/gp50-v1.1.0/sec_62.bin (HeadlessAnalyzer)  
+INFO  /sec_62.bin: file created (ricardo) (LocalFileSystem)  
+INFO  REPORT: Save succeeded for: /sec_62.bin (gp50:/sec_62.bin) (HeadlessAnalyzer)  
+INFO  REPORT: Import succeeded (HeadlessAnalyzer)  
