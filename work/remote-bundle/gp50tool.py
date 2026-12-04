@@ -118,6 +118,7 @@ class LoggedPorts:
 
     def __init__(self, ports, log):
         self.ports, self.log, self.t0 = ports, log, time.monotonic()
+        self.tf = self.t0
 
     def names(self):
         return self.ports.names()
@@ -127,16 +128,28 @@ class LoggedPorts:
         return LoggedLink(self, self.ports.open(name))
 
     def note(self, s):
-        self.log.write("%9.3f %s\n" % (time.monotonic() - self.t0, s)); self.log.flush()
+        # buffered: a flush per frame costs time over ~240k frames; flush on notes ("#"), errors and about every 0.25 s
+        now = time.monotonic()
+        self.log.write("%9.3f %s\n" % (now - self.t0, s))
+        if s.startswith("#") or now - self.tf > 0.25:
+            self.log.flush(); self.tf = now
 
 
 class LoggedLink:
     def __init__(self, owner, link): self.o, self.l = owner, link
     def send(self, raw): self.o.note("> " + bytes(raw).hex()); self.l.send(raw)
     def recv(self, timeout):
-        r = self.l.recv(timeout)
-        if r is not None: self.o.note("< " + bytes(r).hex())
-        return r
+        # gp5tool's MidiLink.recv sleeps 0.5 ms between polls, but time.sleep(0.0005) lasts ~15.6 ms on Windows: with one
+        # ack per 19-byte packet (~120k packets) that alone is ~40 min. The acks come 2-6 ms after each frame
+        # (Valeton Suite capture), so poll without sleeping for the first 50 ms and only then fall back to 1 ms sleeps.
+        start = time.monotonic(); end = start + timeout; spin = start + 0.05
+        while True:
+            r = self.l.recv(0)                      # one pass over the pending messages, no sleep
+            if r is not None:
+                self.o.note("< " + bytes(r).hex()); return r
+            t = time.monotonic()
+            if t >= end: return None
+            time.sleep(0 if t < spin else 0.001)
     def flush(self): self.l.flush()
     def close(self): self.o.note("close"); self.l.close()
 
@@ -154,10 +167,24 @@ def cmd_status(a):
     return 0
 
 
+def fast_timing():
+    """Waits taken from the Valeton Suite's own flash (captures/FlashFirmware_Original_V1.1.0.pcapng): it starts the next
+    section ~0.1 s after the previous one ends and sends the first data frame right after BEGIN's ack (the ack itself
+    comes after the erase). gp5tool's 10 s + 1.5 s per section are not needed. Ack timeouts are unchanged."""
+    gp5tool.Timing.settle = 0.3
+    gp5tool.Timing.begin_settle = 0.3
+    if sys.platform == "win32":                     # 1 ms timer: makes every sleep() in the process honest
+        try:
+            import ctypes; ctypes.windll.winmm.timeBeginPeriod(1)
+        except Exception:
+            pass
+
+
 def cmd_flash(a):
     sha, secs = load(a.image, a.any_image)
     chosen = choose(secs, a.sections)
     describe(a.image, sha, chosen)
+    fast_timing()
     ports = MidiPorts()
     name, mode = gp5tool.find(ports)
     if name is None: raise Problem("no GP-50 found on USB")
