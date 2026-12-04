@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Valeton GP-50 Multi-Effects Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    #lcdScreen { height: auto !important; padding: 0 !important; aspect-ratio: 160 / 128; }
+    #lcd { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+    .btn-down { transform: translateY(1.5px) scale(0.94); }
+    :root {
+      --chassis-top: #585c62;
+      --chassis-mid: #43474d;
+      --chassis-dark: #2c2f34;
+      --panel-bg: #111215;
+      --lcd-bg: #05070b;
+      --led-blue: #0077ff;
+      --led-cyan: #00e5ff;
+      --led-green: #00e676;
+      --led-red: #ff1744;
+      --led-yellow: #ffea00;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: radial-gradient(circle at 50% 20%, #1e2229 0%, #0d0f13 100%);
+      color: #e2e8f0;
+      min-height: 100vh;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem 1rem;
+      overflow-x: hidden;
+    }
+
+    /* Pedal Chassis */
+    .gp50-chassis {
+      position: relative;
+      width: 100%;
+      max-width: 390px;
+      background: linear-gradient(175deg, var(--chassis-top) 0%, var(--chassis-mid) 45%, var(--chassis-dark) 100%);
+      border-radius: 22px;
+      padding: 16px 16px 24px 16px;
+      box-shadow:
+        0 28px 60px rgba(0, 0, 0, 0.75),
+        0 8px 18px rgba(0, 0, 0, 0.5),
+        inset 0 2px 3px rgba(255, 255, 255, 0.25),
+        inset 0 -4px 8px rgba(0, 0, 0, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    /* Side 1/4" Jack Nuts */
+    .jack-nut {
+      position: absolute;
+      width: 10px;
+      height: 26px;
+      background: linear-gradient(180deg, #d1d5db 0%, #6b7280 45%, #374151 75%, #9ca3af 100%);
+      border-radius: 2px;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.7);
+      z-index: 0;
+    }
+    .jack-nut.left { left: -9px; border-right: 2px solid #1f2937; }
+    .jack-nut.right { right: -9px; border-left: 2px solid #1f2937; }
+    .jack-top { top: 138px; }
+    .jack-bot { top: 212px; }
+
+    /* Recessed Upper Control Panel */
+    .upper-panel {
+      background: linear-gradient(180deg, #16181c 0%, #0e1013 100%);
+      border-radius: 12px;
+      padding: 12px 14px 16px 14px;
+      box-shadow:
+        inset 0 3px 8px rgba(0, 0, 0, 0.9),
+        0 1px 1px rgba(255, 255, 255, 0.12);
+      border: 1px solid #07080a;
+    }
+
+    /* LCD Screen */
+    .lcd-bezel {
+      background: #030406;
+      border-radius: 6px;
+      padding: 4px;
+      border: 1px solid #262930;
+      box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.95);
+    }
+
+    .lcd-screen {
+      background: var(--lcd-bg);
+      border-radius: 4px;
+      height: 128px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Subtle LCD scanline/glare */
+    .lcd-screen::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0) 45%);
+      pointer-events: none;
+    }
+
+    .patch-num-font {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      letter-spacing: -1px;
+      line-height: 0.9;
+    }
+
+    /* Rotary Knobs */
+    .knob-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: ns-resize;
+    }
+
+    .knob-small {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #3a3d45 0%, #181a1f 65%, #0c0d10 100%);
+      box-shadow:
+        0 5px 10px rgba(0, 0, 0, 0.85),
+        inset 0 1px 2px rgba(255, 255, 255, 0.2);
+      border: 1px solid #0a0b0d;
+      position: relative;
+      transition: transform 0.05s linear;
+    }
+
+    .knob-small::after {
+      content: '';
+      position: absolute;
+      top: 4px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 2.5px;
+      height: 9px;
+      background: #9ca3af;
+      border-radius: 2px;
+    }
+
+    .knob-para {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #3d4048 0%, #17191e 65%, #0b0c0e 100%);
+      box-shadow:
+        0 8px 16px rgba(0, 0, 0, 0.9),
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.22);
+      border: 1.5px solid #090a0c;
+      position: relative;
+      cursor: pointer;
+      transition: transform 0.08s ease;
+    }
+
+    .knob-para:active {
+      transform: scale(0.95);
+    }
+
+    .knob-para-dot {
+      position: absolute;
+      top: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 3px;
+      height: 11px;
+      background: #60a5fa;
+      border-radius: 2px;
+      box-shadow: 0 0 4px rgba(96, 165, 250, 0.7);
+    }
+
+    /* Tactile Buttons */
+    .tactile-btn {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #373a40 0%, #181a1f 75%);
+      border: 1px solid #08090b;
+      box-shadow:
+        0 3px 5px rgba(0, 0, 0, 0.8),
+        inset 0 1px 1px rgba(255, 255, 255, 0.18);
+      cursor: pointer;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .tactile-btn:active, .tactile-btn.pressed {
+      transform: translateY(1.5px) scale(0.94);
+      box-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.9),
+        inset 0 1px 2px rgba(0, 0, 0, 0.6);
+    }
+
+    /* Lower Footswitch Deck */
+    .deck-divider {
+      height: 10px;
+      margin: 12px -16px 14px -16px;
+      background: linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(255,255,255,0.08) 50%, rgba(0,0,0,0.2) 100%);
+    }
+
+    .gp50-logo {
+      font-family: 'Inter', sans-serif;
+      font-weight: 900;
+      font-size: 1.55rem;
+      letter-spacing: 2px;
+      color: transparent;
+      -webkit-text-stroke: 1.3px rgba(255, 255, 255, 0.42);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Footswitches & LED Rings */
+    .footswitch-unit {
+      position: relative;
+      width: 82px;
+      height: 82px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .led-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 5px solid var(--led-blue);
+      box-shadow:
+        0 0 16px var(--led-blue),
+        inset 0 0 10px var(--led-blue);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+      pointer-events: none;
+    }
+
+    .led-ring.off {
+      border-color: #25282e;
+      box-shadow: none;
+      opacity: 0.45;
+    }
+
+    .led-ring.blue {
+      border-color: var(--led-blue);
+      box-shadow: 0 0 18px var(--led-blue), inset 0 0 10px var(--led-blue);
+    }
+
+    .led-ring.cyan-pulse {
+      border-color: var(--led-cyan);
+      animation: pulseCyan 1s infinite ease-in-out;
+    }
+
+    .led-ring.green {
+      border-color: var(--led-green);
+      box-shadow: 0 0 18px var(--led-green), inset 0 0 10px var(--led-green);
+    }
+
+    .led-ring.red-blink {
+      border-color: var(--led-red);
+      animation: blinkRed 0.6s infinite alternate;
+    }
+
+    .led-ring.yellow-pulse {
+      border-color: var(--led-yellow);
+      animation: pulseYellow 0.8s infinite ease-in-out;
+    }
+
+    @keyframes pulseCyan {
+      0%, 100% { box-shadow: 0 0 10px var(--led-cyan), inset 0 0 6px var(--led-cyan); opacity: 0.75; }
+      50% { box-shadow: 0 0 24px var(--led-cyan), inset 0 0 14px var(--led-cyan); opacity: 1; }
+    }
+
+    @keyframes blinkRed {
+      0% { box-shadow: 0 0 6px var(--led-red), inset 0 0 4px var(--led-red); opacity: 0.4; }
+      100% { box-shadow: 0 0 24px var(--led-red), inset 0 0 14px var(--led-red); opacity: 1; }
+    }
+
+    @keyframes pulseYellow {
+      0%, 100% { box-shadow: 0 0 10px var(--led-yellow), inset 0 0 6px var(--led-yellow); opacity: 0.7; }
+      50% { box-shadow: 0 0 22px var(--led-yellow), inset 0 0 12px var(--led-yellow); opacity: 1; }
+    }
+
+    .footswitch-nut {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #d4d8df 0%, #8b929c 50%, #525861 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        0 6px 12px rgba(0, 0, 0, 0.75),
+        inset 0 2px 3px rgba(255, 255, 255, 0.6);
+      border: 2px solid #3f444c;
+    }
+
+    .footswitch-plunger {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #f3f4f6 0%, #9ca3af 55%, #4b5563 100%);
+      box-shadow:
+        0 3px 6px rgba(0, 0, 0, 0.7),
+        inset 0 2px 4px rgba(255, 255, 255, 0.8);
+      transition: transform 0.08s ease;
+    }
+
+    .footswitch-unit:active .footswitch-plunger,
+    .footswitch-unit.pressed .footswitch-plunger {
+      transform: scale(0.91);
+      box-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.8),
+        inset 0 2px 6px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Custom Scrollbar for logs */
+    .log-box::-webkit-scrollbar {
+      width: 4px;
+    }
+    .log-box::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Main Pedal Container -->
+  <div class="gp50-chassis" id="gp50Chassis">
+    <!-- Side 1/4" Jacks -->
+    <div class="jack-nut left jack-top" title="Input Jack"></div>
+    <div class="jack-nut left jack-bot" title="EXP / CTRL Jack"></div>
+    <div class="jack-nut right jack-top" title="Output L (Mono)"></div>
+    <div class="jack-nut right jack-bot" title="Output R / Phones"></div>
+
+    <!-- Upper Recessed Control Panel -->
+    <div class="upper-panel">
+      <div class="text-[9px] font-bold tracking-[0.14em] text-zinc-400 mb-2">
+        MULTI-EFFECTS PROCESSOR
+      </div>
+
+      <!-- Top Row: LCD Screen (Left) + PARA Knob & Logo (Right) -->
+      <div class="flex gap-3 items-start">
+        <!-- Color LCD Screen -->
+        <div class="lcd-bezel flex-1 min-w-0">
+          <div class="lcd-screen" id="lcdScreen"><canvas id="lcd" width="160" height="128"></canvas></div>
+        </div>
+
+        <!-- Right Side: PARA Knob + VALETON Logo -->
+        <div class="flex flex-col items-center justify-between w-[108px] pt-1">
+          <div class="knob-wrap" id="paraKnobWrap" title="Drag up/down or scroll to rotate. Click to confirm.">
+            <div class="knob-para" id="paraKnob">
+              <div class="knob-para-dot" id="paraKnobDot"></div>
+            </div>
+            <span class="text-[9px] font-bold tracking-widest text-zinc-400 mt-1.5">PARA</span>
+          </div>
+
+          <div class="mt-4 text-center">
+            <div class="text-[13px] font-black tracking-[0.18em] text-zinc-300 leading-none">
+              VALETON
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Row of Upper Panel: 3 Small Knobs (Left) + 2x2 Tactile Buttons (Right) -->
+      <div class="flex items-center justify-between mt-3.5 px-1">
+        <!-- 3 Small Parameter Knobs -->
+        <div class="flex gap-3.5 items-center">
+          <div class="knob-wrap" data-param="master" title="Master Volume (Drag or Scroll)">
+            <div class="knob-small" id="knobMaster"></div>
+          </div>
+          <div class="knob-wrap" data-param="bpm" title="Tempo BPM (Drag or Scroll)">
+            <div class="knob-small" id="knobBpm"></div>
+          </div>
+          <div class="knob-wrap" data-param="pvol" title="Patch Volume (Drag or Scroll)">
+            <div class="knob-small" id="knobPvol"></div>
+          </div>
+        </div>
+
+        <!-- 2x2 Tactile Button Matrix -->
+        <div class="relative grid grid-cols-2 gap-x-5 gap-y-2.5 items-center justify-items-center pr-1">
+          <!-- Power / Hold Bracket Graphic -->
+          <div class="absolute -left-3.5 top-2.5 bottom-2.5 w-2 border-l border-t border-b border-zinc-600 rounded-l-sm pointer-events-none flex items-center">
+            <div class="w-1.5 h-1.5 rounded-full border border-zinc-500 -ml-1 bg-[#111215]"></div>
+          </div>
+
+          <div class="flex flex-col items-center">
+            <span class="text-[8px] font-bold text-zinc-400 tracking-wider mb-1">SAVE</span>
+            <button class="tactile-btn" id="btnSave" aria-label="Save"></button>
+          </div>
+          <div class="flex flex-col items-center">
+            <span class="text-[8px] font-bold text-zinc-400 tracking-wider mb-1">EXIT/BT</span>
+            <button class="tactile-btn" id="btnExitBt" aria-label="Exit or Bluetooth"></button>
+          </div>
+          <div class="flex flex-col items-center">
+            <span class="text-[8px] font-bold text-zinc-400 tracking-wider mb-1">GLOBAL</span>
+            <button class="tactile-btn" id="btnGlobal" aria-label="Global Settings"></button>
+          </div>
+          <div class="flex flex-col items-center">
+            <span class="text-[8px] font-bold text-zinc-400 tracking-wider mb-1">DRUM</span>
+            <button class="tactile-btn" id="btnDrum" aria-label="Drum Machine"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sloped Deck Divider -->
+    <div class="deck-divider"></div>
+
+    <!-- Lower Footswitch Deck -->
+    <div class="px-2 pt-1">
+      <!-- Labels Row: <- A   GP-50   B +> -->
+      <div class="flex items-center justify-between mb-4 px-1">
+        <div class="flex items-center gap-1.5 text-zinc-300/80 font-bold text-lg">
+          <span class="text-xs border border-zinc-400/50 rounded px-1 py-0.5 leading-none">&lt;-</span>
+          <span>A</span>
+        </div>
+
+        <div class="gp50-logo">GP-50</div>
+
+        <div class="flex items-center gap-1.5 text-zinc-300/80 font-bold text-lg">
+          <span>B</span>
+          <span class="text-xs border border-zinc-400/50 rounded px-1 py-0.5 leading-none">+&gt;</span>
+        </div>
+      </div>
+
+      <!-- Footswitches & Center Combo Label -->
+      <div class="flex items-center justify-between px-2">
+        <!-- Footswitch A -->
+        <div class="footswitch-unit" id="fsA" role="button" tabindex="0" aria-label="Footswitch A">
+          <div class="led-ring blue" id="ledA"></div>
+          <div class="footswitch-nut">
+            <div class="footswitch-plunger"></div>
+          </div>
+        </div>
+
+        <!-- Center Text -->
+        <div class="text-center px-1">
+          <div class="text-[11px] font-bold tracking-widest text-zinc-300/80">TUNER</div>
+          <div class="text-[7.5px] font-semibold tracking-wider text-zinc-400/75 mt-0.5">HOLD FOR LOOPER</div>
+        </div>
+
+        <!-- Footswitch B -->
+        <div class="footswitch-unit" id="fsB" role="button" tabindex="0" aria-label="Footswitch B">
+          <div class="led-ring blue" id="ledB"></div>
+          <div class="footswitch-nut">
+            <div class="footswitch-plunger"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- External Combo Helper & Status Log -->
+  <div class="w-full max-w-[390px] mt-5 space-y-3">
+    <div class="flex gap-2">
+      <button id="btnComboTuner" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-cyan-300 border border-slate-700 shadow transition flex items-center justify-center gap-1.5">
+        <span>⚡ A + B (Tuner)</span>
+      </button>
+      <button id="btnComboLooper" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-amber-300 border border-slate-700 shadow transition flex items-center justify-center gap-1.5">
+        <span>🔁 Hold A + B (Looper)</span>
+      </button>
+    </div>
+
+    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 text-xs">
+      <div class="flex items-center justify-between text-slate-400 mb-1.5">
+        <span class="font-semibold uppercase tracking-wider text-[10px]">Simulator Status</span>
+        <span class="text-[10px] text-slate-500">Keys: QA WS ED · ↑↓ · Enter · 1-5 · Esc</span>
+      </div>
+      <div id="statusLog" class="font-mono text-[11px] text-blue-300 truncate">
+        Connecting to the emulator…
+      </div>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

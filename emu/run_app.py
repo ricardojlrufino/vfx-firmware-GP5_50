@@ -314,6 +314,9 @@ class Machine:
 
     # -- running ----------------------------------------------------------
     def save_png(self, path, scale=3, swap=True, rotate180=True):
+        open(path, 'wb').write(self.png_bytes(scale, swap, rotate180))
+
+    def png_bytes(self, scale=1, swap=True, rotate180=True):
         import zlib, struct
         rows = []
         for y in range(LCD_H):
@@ -332,7 +335,7 @@ class Machine:
             return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
         png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', LCD_W * scale, LCD_H * scale, 8, 2, 0, 0, 0)) \
               + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b'')
-        open(path, 'wb').write(png)
+        return png
 
     def fire_tick(self):
         self.ticks += 1

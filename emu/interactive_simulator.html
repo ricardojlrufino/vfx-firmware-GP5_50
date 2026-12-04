@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Valeton GP-50 Multi-Effects Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --chassis-top: #585c62;
+      --chassis-mid: #43474d;
+      --chassis-dark: #2c2f34;
+      --panel-bg: #111215;
+      --lcd-bg: #05070b;
+      --led-blue: #0077ff;
+      --led-cyan: #00e5ff;
+      --led-green: #00e676;
+      --led-red: #ff1744;
+      --led-yellow: #ffea00;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: radial-gradient(circle at 50% 20%, #1e2229 0%, #0d0f13 100%);
+      color: #e2e8f0;
+      min-height: 100vh;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem 1rem;
+      overflow-x: hidden;
+    }
+
+    /* Pedal Chassis */
+    .gp50-chassis {
+      position: relative;
+      width: 100%;
+      max-width: 390px;
+      background: linear-gradient(175deg, var(--chassis-top) 0%, var(--chassis-mid) 45%, var(--chassis-dark) 100%);
+      border-radius: 22px;
+      padding: 16px 16px 24px 16px;
+      box-shadow:
+        0 28px 60px rgba(0, 0, 0, 0.75),
+        0 8px 18px rgba(0, 0, 0, 0.5),
+        inset 0 2px 3px rgba(255, 255, 255, 0.25),
+        inset 0 -4px 8px rgba(0, 0, 0, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    /* Side 1/4" Jack Nuts */
+    .jack-nut {
+      position: absolute;
+      width: 10px;
+      height: 26px;
+      background: linear-gradient(180deg, #d1d5db 0%, #6b7280 45%, #374151 75%, #9ca3af 100%);
+      border-radius: 2px;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.7);
+      z-index: 0;
+    }
+    .jack-nut.left { left: -9px; border-right: 2px solid #1f2937; }
+    .jack-nut.right { right: -9px; border-left: 2px solid #1f2937; }
+    .jack-top { top: 138px; }
+    .jack-bot { top: 212px; }
+
+    /* Recessed Upper Control Panel */
+    .upper-panel {
+      background: linear-gradient(180deg, #16181c 0%, #0e1013 100%);
+      border-radius: 12px;
+      padding: 12px 14px 16px 14px;
+      box-shadow:
+        inset 0 3px 8px rgba(0, 0, 0, 0.9),
+        0 1px 1px rgba(255, 255, 255, 0.12);
+      border: 1px solid #07080a;
+    }
+
+    /* LCD Screen */
+    .lcd-bezel {
+      background: #030406;
+      border-radius: 6px;
+      padding: 4px;
+      border: 1px solid #262930;
+      box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.95);
+    }
+
+    .lcd-screen {
+      background: var(--lcd-bg);
+      border-radius: 4px;
+      height: 128px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Subtle LCD scanline/glare */
+    .lcd-screen::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0) 45%);
+      pointer-events: none;
+    }
+
+    .patch-num-font {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 800;
+      letter-spacing: -1px;
+      line-height: 0.9;
+    }
+
+    /* Rotary Knobs */
+    .knob-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: ns-resize;
+    }
+
+    .knob-small {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #3a3d45 0%, #181a1f 65%, #0c0d10 100%);
+      box-shadow:
+        0 5px 10px rgba(0, 0, 0, 0.85),
+        inset 0 1px 2px rgba(255, 255, 255, 0.2);
+      border: 1px solid #0a0b0d;
+      position: relative;
+      transition: transform 0.05s linear;
+    }
+
+    .knob-small::after {
+      content: '';
+      position: absolute;
+      top: 4px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 2.5px;
+      height: 9px;
+      background: #9ca3af;
+      border-radius: 2px;
+    }
+
+    .knob-para {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #3d4048 0%, #17191e 65%, #0b0c0e 100%);
+      box-shadow:
+        0 8px 16px rgba(0, 0, 0, 0.9),
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.22);
+      border: 1.5px solid #090a0c;
+      position: relative;
+      cursor: pointer;
+      transition: transform 0.08s ease;
+    }
+
+    .knob-para:active {
+      transform: scale(0.95);
+    }
+
+    .knob-para-dot {
+      position: absolute;
+      top: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 3px;
+      height: 11px;
+      background: #60a5fa;
+      border-radius: 2px;
+      box-shadow: 0 0 4px rgba(96, 165, 250, 0.7);
+    }
+
+    /* Tactile Buttons */
+    .tactile-btn {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #373a40 0%, #181a1f 75%);
+      border: 1px solid #08090b;
+      box-shadow:
+        0 3px 5px rgba(0, 0, 0, 0.8),
+        inset 0 1px 1px rgba(255, 255, 255, 0.18);
+      cursor: pointer;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .tactile-btn:active, .tactile-btn.pressed {
+      transform: translateY(1.5px) scale(0.94);
+      box-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.9),
+        inset 0 1px 2px rgba(0, 0, 0, 0.6);
+    }
+
+    /* Lower Footswitch Deck */
+    .deck-divider {
+      height: 10px;
+      margin: 12px -16px 14px -16px;
+      background: linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(255,255,255,0.08) 50%, rgba(0,0,0,0.2) 100%);
+    }
+
+    .gp50-logo {
+      font-family: 'Inter', sans-serif;
+      font-weight: 900;
+      font-size: 1.55rem;
+      letter-spacing: 2px;
+      color: transparent;
+      -webkit-text-stroke: 1.3px rgba(255, 255, 255, 0.42);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Footswitches & LED Rings */
+    .footswitch-unit {
+      position: relative;
+      width: 82px;
+      height: 82px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .led-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 5px solid var(--led-blue);
+      box-shadow:
+        0 0 16px var(--led-blue),
+        inset 0 0 10px var(--led-blue);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+      pointer-events: none;
+    }
+
+    .led-ring.off {
+      border-color: #25282e;
+      box-shadow: none;
+      opacity: 0.45;
+    }
+
+    .led-ring.blue {
+      border-color: var(--led-blue);
+      box-shadow: 0 0 18px var(--led-blue), inset 0 0 10px var(--led-blue);
+    }
+
+    .led-ring.cyan-pulse {
+      border-color: var(--led-cyan);
+      animation: pulseCyan 1s infinite ease-in-out;
+    }
+
+    .led-ring.green {
+      border-color: var(--led-green);
+      box-shadow: 0 0 18px var(--led-green), inset 0 0 10px var(--led-green);
+    }
+
+    .led-ring.red-blink {
+      border-color: var(--led-red);
+      animation: blinkRed 0.6s infinite alternate;
+    }
+
+    .led-ring.yellow-pulse {
+      border-color: var(--led-yellow);
+      animation: pulseYellow 0.8s infinite ease-in-out;
+    }
+
+    @keyframes pulseCyan {
+      0%, 100% { box-shadow: 0 0 10px var(--led-cyan), inset 0 0 6px var(--led-cyan); opacity: 0.75; }
+      50% { box-shadow: 0 0 24px var(--led-cyan), inset 0 0 14px var(--led-cyan); opacity: 1; }
+    }
+
+    @keyframes blinkRed {
+      0% { box-shadow: 0 0 6px var(--led-red), inset 0 0 4px var(--led-red); opacity: 0.4; }
+      100% { box-shadow: 0 0 24px var(--led-red), inset 0 0 14px var(--led-red); opacity: 1; }
+    }
+
+    @keyframes pulseYellow {
+      0%, 100% { box-shadow: 0 0 10px var(--led-yellow), inset 0 0 6px var(--led-yellow); opacity: 0.7; }
+      50% { box-shadow: 0 0 22px var(--led-yellow), inset 0 0 12px var(--led-yellow); opacity: 1; }
+    }
+
+    .footswitch-nut {
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: linear-gradient(145deg, #d4d8df 0%, #8b929c 50%, #525861 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        0 6px 12px rgba(0, 0, 0, 0.75),
+        inset 0 2px 3px rgba(255, 255, 255, 0.6);
+      border: 2px solid #3f444c;
+    }
+
+    .footswitch-plunger {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #f3f4f6 0%, #9ca3af 55%, #4b5563 100%);
+      box-shadow:
+        0 3px 6px rgba(0, 0, 0, 0.7),
+        inset 0 2px 4px rgba(255, 255, 255, 0.8);
+      transition: transform 0.08s ease;
+    }
+
+    .footswitch-unit:active .footswitch-plunger,
+    .footswitch-unit.pressed .footswitch-plunger {
+      transform: scale(0.91);
+      box-shadow:
+        0 1px 2px rgba(0, 0, 0, 0.8),
+        inset 0 2px 6px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Custom Scrollbar for logs */
+    .log-box::-webkit-scrollbar {
+      width: 4px;
+    }
+    .log-box::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Main Pedal Container -->
+  <div class="gp50-chassis" id="gp50Chassis">
+    <!-- Side 1/4" Jacks -->
+    <div class="jack-nut left jack-top" title="Input Jack"></div>
+    <div class="jack-nut left jack-bot" title="EXP / CTRL Jack"></div>
+    <div class="jack-nut right jack-top" title="Output L (Mono)"></div>
+    <div class="jack-nut right jack-bot" title="Output R / Phones"></div>
+
+    <!-- Upper Recessed Control Panel -->
+    <div class="upper-panel">
+      <div class="text-[9px] font-bold tracking-[0.14em] text-zinc-400 mb-2">
+        MULTI-EFFECTS PROCESSOR
+      </div>
+
+      <!-- Top Row: LCD Screen (Left) + PARA Knob & Logo (Right) -->
+      <div class="flex gap-3 items-start">
+        <!-- Color LCD Screen -->
+        <div class="lcd-bezel flex-1 min-w-0">
+          <div class="lcd-screen" id="lcdScreen">
+            <!-- Dynamic LCD Content Rendered by JS -->
+          </div>
+        </div>
+
+        <!-- Right Side: PARA Knob + VALETON Logo -->
+        <div class="flex flex-col items-center justify-between w-[108px] pt-1">
+          <div class="knob-wrap" id="paraKnobWrap" title="Drag up/down or scroll to rotate. Click to confirm.">
+            <div class="knob-para" id="paraKnob">
+              <div class="knob-para-dot" id="paraKnobDot"></div>
+            </div>
+            <span class="text-[9px] font-bold tracking-widest text-zinc-400 mt-1.5">PARA</span>
+          </div>
+
+          <div class="mt-4 text-center">
+            <div class="text-[13px] font-black tracking-[0.18em] text-zinc-300 leading-none">
+              VALETON
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Row of Upper Panel: 3 Small Knobs (Left) + 2x2 Tactile Buttons (Right) -->
+      <div class="flex items-center justify-between mt-3.5 px-1">
+        <!-- 3 Small Parameter Knobs -->
+        <div class="flex gap-3.5 items-center">
+          <div class="knob-wrap" data-param="master" title="Master Volume (Drag or Scroll)">
+            <div class="knob-small" id="knobMaster"></div>
+          </div>
+          <div class="knob-wrap" data-param="bpm" title="Tempo BPM (Drag or Scroll)">
+            <div class="knob-small" id="knobBpm"></div>
+          </div>
+          <div class="knob-wrap" data-param="pvol" title="Patch Volume (Drag or Scroll)">
+            <div class="knob-small" id="knobPvol"></div>
+          </div>
+        </div>
+
+        <!-- 2x2 Tactile Button Matrix -->
+        <div class="relative grid grid-cols-2 gap-x-5 gap-y-2.5 items-center justify-items-center pr-1">
+          <!-- Power / Hold Bracket Graphic -->
+          <div class="absolute -left-3.5 top-2.5 bottom-2.5 w-2 border-l border-t border-b border-zinc-600 rounded-l-sm pointer-events-none flex items-center">
+            <div class="w-1.5 h-1.5 rounded-full border border-zinc-500 -ml-1 bg-[#111215]"></div>
+          </div>
+
+          <div class="flex flex-col items-center">
+            <span class="text-[8px] font-bold text-zinc-400 tracking-wider mb-1">SAVE</span>
+            <button class="tactile-btn" id="btnSave" aria-label="Save"></button>
+          </div>
+          <div class="flex flex-col items-center">
+            <span class="text-[8px] font-bold text-zinc-400 tracking-wider mb-1">EXIT/BT</span>
+            <button class="tactile-btn" id="btnExitBt" aria-label="Exit or Bluetooth"></button>
+          </div>
+          <div class="flex flex-col items-center">
+            <span class="text-[8px] font-bold text-zinc-400 tracking-wider mb-1">GLOBAL</span>
+            <button class="tactile-btn" id="btnGlobal" aria-label="Global Settings"></button>
+          </div>
+          <div class="flex flex-col items-center">
+            <span class="text-[8px] font-bold text-zinc-400 tracking-wider mb-1">DRUM</span>
+            <button class="tactile-btn" id="btnDrum" aria-label="Drum Machine"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sloped Deck Divider -->
+    <div class="deck-divider"></div>
+
+    <!-- Lower Footswitch Deck -->
+    <div class="px-2 pt-1">
+      <!-- Labels Row: <- A   GP-50   B +> -->
+      <div class="flex items-center justify-between mb-4 px-1">
+        <div class="flex items-center gap-1.5 text-zinc-300/80 font-bold text-lg">
+          <span class="text-xs border border-zinc-400/50 rounded px-1 py-0.5 leading-none">&lt;-</span>
+          <span>A</span>
+        </div>
+
+        <div class="gp50-logo">GP-50</div>
+
+        <div class="flex items-center gap-1.5 text-zinc-300/80 font-bold text-lg">
+          <span>B</span>
+          <span class="text-xs border border-zinc-400/50 rounded px-1 py-0.5 leading-none">+&gt;</span>
+        </div>
+      </div>
+
+      <!-- Footswitches & Center Combo Label -->
+      <div class="flex items-center justify-between px-2">
+        <!-- Footswitch A -->
+        <div class="footswitch-unit" id="fsA" role="button" tabindex="0" aria-label="Footswitch A">
+          <div class="led-ring blue" id="ledA"></div>
+          <div class="footswitch-nut">
+            <div class="footswitch-plunger"></div>
+          </div>
+        </div>
+
+        <!-- Center Text -->
+        <div class="text-center px-1">
+          <div class="text-[11px] font-bold tracking-widest text-zinc-300/80">TUNER</div>
+          <div class="text-[7.5px] font-semibold tracking-wider text-zinc-400/75 mt-0.5">HOLD FOR LOOPER</div>
+        </div>
+
+        <!-- Footswitch B -->
+        <div class="footswitch-unit" id="fsB" role="button" tabindex="0" aria-label="Footswitch B">
+          <div class="led-ring blue" id="ledB"></div>
+          <div class="footswitch-nut">
+            <div class="footswitch-plunger"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- External Combo Helper & Status Log -->
+  <div class="w-full max-w-[390px] mt-5 space-y-3">
+    <div class="flex gap-2">
+      <button id="btnComboTuner" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-cyan-300 border border-slate-700 shadow transition flex items-center justify-center gap-1.5">
+        <span>⚡ A + B (Tuner)</span>
+      </button>
+      <button id="btnComboLooper" class="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 text-xs font-semibold text-amber-300 border border-slate-700 shadow transition flex items-center justify-center gap-1.5">
+        <span>🔁 Hold A + B (Looper)</span>
+      </button>
+    </div>
+
+    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 text-xs">
+      <div class="flex items-center justify-between text-slate-400 mb-1.5">
+        <span class="font-semibold uppercase tracking-wider text-[10px]">Simulator Status</span>
+        <span class="text-[10px] text-slate-500">Drag knobs / Scroll / Click</span>
+      </div>
+      <div id="statusLog" class="font-mono text-[11px] text-blue-300 truncate">
+        Ready — Patch 00: GreatPedal
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- State & Patch Data ---
+    const patches = [
+      { id: '00', name: 'GreatPedal', master: 50, bpm: 120, pvol: 50 },
+      { id: '01', name: 'CrunchLead', master: 62, bpm: 128, pvol: 58 },
+      { id: '02', name: 'MetalDime',  master: 75, bpm: 140, pvol: 70 },
+      { id: '03', name: 'CleanSpace', master: 55, bpm: 95,  pvol: 60 },
+      { id: '04', name: 'AmbientVerb',master: 60, bpm: 84,  pvol: 65 },
+      { id: '05', name: 'FunkyWah',   master: 58, bpm: 112, pvol: 54 },
+      { id: '06', name: 'BluesDrive', master: 52, bpm: 105, pvol: 55 },
+      { id: '07', name: 'SynthBass',  master: 68, bpm: 124, pvol: 62 }
+    ];
+
+    const state = {
+      mode: 'PLAY', // 'PLAY' | 'TUNER' | 'LOOPER' | 'DRUM' | 'GLOBAL' | 'SAVE'
+      patchIndex: 0,
+      bluetooth: true,
+      drumActive: false,
+      drumPattern: 'Rock 01',
+      expPedal: true,
+      battery: 4, // 1-4 bars
+      looperState: 'STOPPED', // 'STOPPED' | 'RECORDING' | 'PLAYING' | 'OVERDUB'
+      looperProgress: 0,
+      tunerNote: 'E',
+      tunerCents: 0, // -50 to +50
+      globalIndex: 0,
+      globalOptions: [
+        { label: 'Input Level', val: '0 dB' },
+        { label: 'Cab Sim', val: 'ON' },
+        { label: 'LCD Bright', val: '80%' },
+        { label: 'USB Audio', val: 'Normal' }
+      ],
+      paraAngle: 0
+    };
+
+    // --- DOM Elements ---
+    const lcdScreen = document.getElementById('lcdScreen');
+    const ledA = document.getElementById('ledA');
+    const ledB = document.getElementById('ledB');
+    const statusLog = document.getElementById('statusLog');
+    const knobMaster = document.getElementById('knobMaster');
+    const knobBpm = document.getElementById('knobBpm');
+    const knobPvol = document.getElementById('knobPvol');
+    const paraKnob = document.getElementById('paraKnob');
+
+    let looperTimer = null;
+    let tunerTimer = null;
+
+    function logAction(msg) {
+      statusLog.textContent = msg;
+    }
+
+    function currentPatch() {
+      return patches[state.patchIndex];
+    }
+
+    // --- Render LCD Screen ---
+    function renderLCD() {
+      const p = currentPatch();
+
+      if (state.mode === 'PLAY') {
+        lcdScreen.innerHTML = `
+          <!-- Top Bar -->
+          <div class="flex items-center justify-between">
+            <div class="patch-num-font text-[28px] text-white">${p.id}</div>
+            <div class="flex items-center gap-1.5">
+              <!-- Exp Pedal Icon -->
+              <svg class="w-4 h-4 ${state.expPedal ? 'text-white' : 'text-zinc-700'}" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 17h18v2H3v-2zm2-3l12-6 2 3-12 6-2-3z"/>
+              </svg>
+              <!-- Drum Icon -->
+              <svg class="w-4 h-4 ${state.drumActive ? 'text-cyan-400 animate-pulse' : 'text-zinc-500'}" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 4C7.03 4 3 5.79 3 8v8c0 2.21 4.03 4 9 4s9-1.79 9-4V8c0-2.21-4.03-4-9-4zm0 2c3.87 0 7 1.12 7 2s-3.13 2-7 2-7-1.12-7-2 3.13-2 7-2zm-7 4.77C6.61 11.53 9.15 12 12 12s5.39-.47 7-1.23V16c0 .88-3.13 2-7 2s-7-1.12-7-2v-5.23z"/>
+              </svg>
+              <!-- Bluetooth Icon -->
+              <span class="px-1 py-0.5 rounded text-[8px] font-bold ${state.bluetooth ? 'bg-blue-600 text-white' : 'bg-zinc-800 text-zinc-600'}">BT</span>
+              <!-- Battery Icon -->
+              <div class="w-5 h-2.5 border border-zinc-400 rounded-[2px] p-[1px] flex items-center gap-[1px]">
+                <div class="h-full flex-1 bg-cyan-400"></div>
+                <div class="h-full flex-1 bg-cyan-400"></div>
+                <div class="h-full flex-1 bg-cyan-400"></div>
+                <div class="h-full flex-1 bg-cyan-400"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Middle Bar: Patch Name -->
+          <div class="bg-[#0066ff] rounded-[2px] px-1.5 py-0.5 flex items-center justify-between shadow-sm">
+            <span class="text-white font-bold text-[15px] tracking-tight truncate">${p.name}</span>
+          </div>
+
+          <!-- Arrows Row -->
+          <div class="flex items-center justify-between gap-2 my-0.5">
+            <div class="flex-1 border border-blue-900/80 rounded-[2px] text-center text-[9px] text-blue-300 leading-tight py-0.5">&lt;--</div>
+            <div class="w-[1px] h-3 bg-zinc-700"></div>
+            <div class="flex-1 border border-blue-900/80 rounded-[2px] text-center text-[9px] text-blue-300 leading-tight py-0.5">--&gt;</div>
+          </div>
+
+          <!-- Bottom Bar: Master / BPM / P-VOL -->
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div>
+              <div class="text-[8px] text-zinc-300 font-medium">Master</div>
+              <div class="h-1.5 bg-zinc-800 rounded-full overflow-hidden my-0.5">
+                <div class="h-full bg-[#0077ff]" style="width: ${p.master}%"></div>
+              </div>
+              <div class="text-[9px] font-bold text-white leading-none">${p.master}</div>
+            </div>
+            <div>
+              <div class="text-[8px] text-zinc-300 font-medium">BPM</div>
+              <div class="h-1.5 bg-zinc-800 rounded-full overflow-hidden my-0.5">
+                <div class="h-full bg-[#0077ff]" style="width: ${Math.min(100, ((p.bpm - 40) / 200) * 100)}%"></div>
+              </div>
+              <div class="text-[9px] font-bold text-white leading-none">${p.bpm}</div>
+            </div>
+            <div>
+              <div class="text-[8px] text-zinc-300 font-medium">P-VOL</div>
+              <div class="h-1.5 bg-zinc-800 rounded-full overflow-hidden my-0.5">
+                <div class="h-full bg-[#0077ff]" style="width: ${p.pvol}%"></div>
+              </div>
+              <div class="text-[9px] font-bold text-white leading-none">${p.pvol}</div>
+            </div>
+          </div>
+        `;
+      } else if (state.mode === 'TUNER') {
+        const inTune = Math.abs(state.tunerCents) <= 4;
+        const offsetPct = 50 + (state.tunerCents / 50) * 45;
+        lcdScreen.innerHTML = `
+          <div class="flex justify-between items-center border-b border-zinc-800 pb-1">
+            <span class="text-[10px] font-bold text-cyan-400 tracking-wider">TUNER</span>
+            <span class="text-[9px] text-zinc-400">440Hz • BYPASS</span>
+          </div>
+          <div class="flex flex-col items-center justify-center flex-1">
+            <div class="text-4xl font-black ${inTune ? 'text-emerald-400' : 'text-white'} leading-none">${state.tunerNote}</div>
+            <div class="w-full h-3 bg-zinc-900 rounded-full mt-2 relative border border-zinc-800">
+              <div class="absolute left-1/2 top-0 bottom-0 w-0.5 bg-emerald-500/60 -translate-x-1/2"></div>
+              <div class="absolute top-0.5 bottom-0.5 w-2 rounded-full transition-all duration-150 ${inTune ? 'bg-emerald-400' : 'bg-cyan-400'}" style="left: calc(${offsetPct}% - 4px)"></div>
+            </div>
+            <div class="text-[9px] text-zinc-400 mt-1">${inTune ? 'IN TUNE' : (state.tunerCents > 0 ? `+${state.tunerCents} cents` : `${state.tunerCents} cents`)}</div>
+          </div>
+          <div class="text-[8px] text-center text-zinc-500">Press A, B, or EXIT to return</div>
+        `;
+      } else if (state.mode === 'LOOPER') {
+        const statusColors = {
+          STOPPED: 'text-zinc-400',
+          RECORDING: 'text-red-500 animate-pulse',
+          PLAYING: 'text-emerald-400',
+          OVERDUB: 'text-yellow-400'
+        };
+        lcdScreen.innerHTML = `
+          <div class="flex justify-between items-center border-b border-zinc-800 pb-1">
+            <span class="text-[10px] font-bold text-amber-400 tracking-wider">LOOPER</span>
+            <span class="text-[9px] font-bold ${statusColors[state.looperState]}">${state.looperState}</span>
+          </div>
+          <div class="flex flex-col justify-center flex-1 gap-2">
+            <div class="w-full h-4 bg-zinc-900 rounded border border-zinc-800 overflow-hidden">
+              <div class="h-full transition-all duration-100 ${state.looperState === 'RECORDING' ? 'bg-red-500' : state.looperState === 'OVERDUB' ? 'bg-yellow-400' : 'bg-emerald-500'}" style="width: ${state.looperProgress}%"></div>
+            </div>
+            <div class="flex justify-between text-[9px] text-zinc-300">
+              <span>A: Rec/Play/Dub</span>
+              <span>B: Stop/Clear</span>
+            </div>
+          </div>
+          <div class="text-[8px] text-center text-zinc-500">Press EXIT/BT to return</div>
+        `;
+      } else if (state.mode === 'DRUM') {
+        lcdScreen.innerHTML = `
+          <div class="flex justify-between items-center border-b border-zinc-800 pb-1">
+            <span class="text-[10px] font-bold text-blue-400 tracking-wider">DRUM MACHINE</span>
+            <span class="text-[9px] font-bold ${state.drumActive ? 'text-emerald-400' : 'text-zinc-500'}">${state.drumActive ? 'PLAYING' : 'STOPPED'}</span>
+          </div>
+          <div class="flex flex-col justify-center flex-1 gap-1.5">
+            <div class="bg-[#0066ff] rounded px-2 py-1 text-white font-bold text-xs flex justify-between">
+              <span>Pattern: ${state.drumPattern}</span>
+            </div>
+            <div class="flex justify-between text-[10px] text-zinc-300 px-1">
+              <span>Tempo: <b>${p.bpm} BPM</b></span>
+              <span>Level: <b>${p.pvol}</b></span>
+            </div>
+          </div>
+          <div class="text-[8px] text-center text-zinc-500">Press DRUM to toggle • EXIT to return</div>
+        `;
+      } else if (state.mode === 'GLOBAL') {
+        const opt = state.globalOptions[state.globalIndex];
+        lcdScreen.innerHTML = `
+          <div class="flex justify-between items-center border-b border-zinc-800 pb-1">
+            <span class="text-[10px] font-bold text-zinc-200 tracking-wider">GLOBAL SETTINGS</span>
+            <span class="text-[9px] text-zinc-400">${state.globalIndex + 1}/${state.globalOptions.length}</span>
+          </div>
+          <div class="flex flex-col justify-center flex-1 gap-1.5">
+            <div class="bg-[#0066ff] rounded px-2 py-1.5 text-white font-bold text-xs flex justify-between items-center">
+              <span>${opt.label}</span>
+              <span class="bg-black/30 px-1.5 py-0.5 rounded text-[10px]">${opt.val}</span>
+            </div>
+          </div>
+          <div class="text-[8px] text-center text-zinc-500">Rotate PARA to browse • EXIT to return</div>
+        `;
+      } else if (state.mode === 'SAVE') {
+        lcdScreen.innerHTML = `
+          <div class="flex flex-col items-center justify-center h-full text-center">
+            <div class="text-emerald-400 font-black text-sm tracking-wide">PATCH SAVED!</div>
+            <div class="text-white text-xs mt-1">${p.id} ${p.name}</div>
+          </div>
+        `;
+      }
+    }
+
+    // --- Update Footswitch LEDs ---
+    function updateLEDs() {
+      ledA.className = 'led-ring';
+      ledB.className = 'led-ring';
+
+      if (state.mode === 'PLAY' || state.mode === 'DRUM' || state.mode === 'GLOBAL' || state.mode === 'SAVE') {
+        ledA.classList.add('blue');
+        ledB.classList.add('blue');
+      } else if (state.mode === 'TUNER') {
+        ledA.classList.add('cyan-pulse');
+        ledB.classList.add('cyan-pulse');
+      } else if (state.mode === 'LOOPER') {
+        if (state.looperState === 'RECORDING') {
+          ledA.classList.add('red-blink');
+          ledB.classList.add('off');
+        } else if (state.looperState === 'PLAYING') {
+          ledA.classList.add('green');
+          ledB.classList.add('blue');
+        } else if (state.looperState === 'OVERDUB') {
+          ledA.classList.add('yellow-pulse');
+          ledB.classList.add('blue');
+        } else {
+          ledA.classList.add('off');
+          ledB.classList.add('off');
+        }
+      }
+    }
+
+    // --- Knob Rotation Visuals ---
+    function updateKnobVisuals() {
+      const p = currentPatch();
+      const mapAngle = (val, min, max) => ((val - min) / (max - min)) * 270 - 135;
+      knobMaster.style.transform = `rotate(${mapAngle(p.master, 0, 100)}deg)`;
+      knobBpm.style.transform = `rotate(${mapAngle(p.bpm, 40, 240)}deg)`;
+      knobPvol.style.transform = `rotate(${mapAngle(p.pvol, 0, 100)}deg)`;
+      paraKnob.style.transform = `rotate(${state.paraAngle}deg)`;
+    }
+
+    // --- Knob Drag & Wheel Interaction ---
+    document.querySelectorAll('.knob-wrap[data-param]').forEach(wrap => {
+      const param = wrap.dataset.param;
+      let startY = 0;
+      let dragging = false;
+
+      const adjust = (delta) => {
+        const p = currentPatch();
+        if (param === 'master') p.master = Math.max(0, Math.min(100, p.master + delta));
+        if (param === 'bpm') p.bpm = Math.max(40, Math.min(240, p.bpm + delta));
+        if (param === 'pvol') p.pvol = Math.max(0, Math.min(100, p.pvol + delta));
+        updateKnobVisuals();
+        renderLCD();
+        logAction(`Adjusted ${param.toUpperCase()}: ${p[param]}`);
+      };
+
+      wrap.addEventListener('mousedown', (e) => {
+        dragging = true;
+        startY = e.clientY;
+        e.preventDefault();
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        const dy = startY - e.clientY;
+        if (Math.abs(dy) >= 4) {
+          adjust(dy > 0 ? 1 : -1);
+          startY = e.clientY;
+        }
+      });
+
+      window.addEventListener('mouseup', () => { dragging = false; });
+
+      wrap.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        adjust(e.deltaY < 0 ? 2 : -2);
+      }, { passive: false });
+    });
+
+    // --- PARA Knob Interaction ---
+    let paraDragging = false;
+    let paraStartY = 0;
+    const paraWrap = document.getElementById('paraKnobWrap');
+
+    const rotatePara = (dir) => {
+      state.paraAngle += dir * 30;
+      if (state.mode === 'PLAY') {
+        state.patchIndex = (state.patchIndex + dir + patches.length) % patches.length;
+        logAction(`PARA: Patch ${currentPatch().id} ${currentPatch().name}`);
+      } else if (state.mode === 'GLOBAL') {
+        state.globalIndex = (state.globalIndex + dir + state.globalOptions.length) % state.globalOptions.length;
+        logAction(`Global: ${state.globalOptions[state.globalIndex].label}`);
+      }
+      updateKnobVisuals();
+      renderLCD();
+    };
+
+    paraWrap.addEventListener('mousedown', (e) => {
+      paraDragging = true;
+      paraStartY = e.clientY;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!paraDragging) return;
+      const dy = paraStartY - e.clientY;
+      if (Math.abs(dy) >= 12) {
+        rotatePara(dy > 0 ? 1 : -1);
+        paraStartY = e.clientY;
+      }
+    });
+    window.addEventListener('mouseup', () => { paraDragging = false; });
+    paraWrap.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      rotatePara(e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+
+    // --- Tactile Buttons ---
+    document.getElementById('btnSave').addEventListener('click', () => {
+      state.mode = 'SAVE';
+      renderLCD();
+      updateLEDs();
+      logAction(`Saved Patch ${currentPatch().id}: ${currentPatch().name}`);
+      setTimeout(() => {
+        state.mode = 'PLAY';
+        renderLCD();
+        updateLEDs();
+      }, 1100);
+    });
+
+    document.getElementById('btnExitBt').addEventListener('click', () => {
+      if (state.mode !== 'PLAY') {
+        state.mode = 'PLAY';
+        stopTunerSim();
+        logAction('Exited to Patch Play Mode');
+      } else {
+        state.bluetooth = !state.bluetooth;
+        logAction(`Bluetooth: ${state.bluetooth ? 'ON' : 'OFF'}`);
+      }
+      renderLCD();
+      updateLEDs();
+    });
+
+    document.getElementById('btnGlobal').addEventListener('click', () => {
+      state.mode = state.mode === 'GLOBAL' ? 'PLAY' : 'GLOBAL';
+      renderLCD();
+      updateLEDs();
+      logAction(state.mode === 'GLOBAL' ? 'Opened Global Settings' : 'Returned to Play Mode');
+    });
+
+    document.getElementById('btnDrum').addEventListener('click', () => {
+      if (state.mode !== 'DRUM') {
+        state.mode = 'DRUM';
+        state.drumActive = true;
+      } else {
+        state.drumActive = !state.drumActive;
+      }
+      renderLCD();
+      updateLEDs();
+      logAction(`Drum Machine: ${state.drumActive ? 'PLAYING' : 'STOPPED'} (${currentPatch().bpm} BPM)`);
+    });
+
+    // --- Footswitches A & B ---
+    document.getElementById('fsA').addEventListener('click', () => {
+      if (state.mode === 'PLAY') {
+        state.patchIndex = (state.patchIndex - 1 + patches.length) % patches.length;
+        logAction(`Footswitch A: Patch ${currentPatch().id} ${currentPatch().name}`);
+      } else if (state.mode === 'TUNER') {
+        state.mode = 'PLAY';
+        stopTunerSim();
+        logAction('Exited Tuner');
+      } else if (state.mode === 'LOOPER') {
+        if (state.looperState === 'STOPPED') {
+          state.looperState = 'RECORDING';
+          startLooperSim();
+          logAction('Looper: Recording...');
+        } else if (state.looperState === 'RECORDING') {
+          state.looperState = 'PLAYING';
+          logAction('Looper: Playing Loop');
+        } else if (state.looperState === 'PLAYING') {
+          state.looperState = 'OVERDUB';
+          logAction('Looper: Overdubbing');
+        } else {
+          state.looperState = 'PLAYING';
+          logAction('Looper: Playing Loop');
+        }
+      }
+      updateKnobVisuals();
+      renderLCD();
+      updateLEDs();
+    });
+
+    document.getElementById('fsB').addEventListener('click', () => {
+      if (state.mode === 'PLAY') {
+        state.patchIndex = (state.patchIndex + 1) % patches.length;
+        logAction(`Footswitch B: Patch ${currentPatch().id} ${currentPatch().name}`);
+      } else if (state.mode === 'TUNER') {
+        state.mode = 'PLAY';
+        stopTunerSim();
+        logAction('Exited Tuner');
+      } else if (state.mode === 'LOOPER') {
+        state.looperState = 'STOPPED';
+        state.looperProgress = 0;
+        clearInterval(looperTimer);
+        logAction('Looper: Stopped');
+      }
+      updateKnobVisuals();
+      renderLCD();
+      updateLEDs();
+    });
+
+    // --- Combo Helpers (Tuner & Looper) ---
+    function startTunerSim() {
+      clearInterval(tunerTimer);
+      const notes = ['E', 'A', 'D', 'G', 'B', 'E'];
+      tunerTimer = setInterval(() => {
+        if (state.mode !== 'TUNER') return;
+        state.tunerCents = Math.floor(Math.random() * 17) - 8;
+        if (Math.random() > 0.85) {
+          state.tunerNote = notes[Math.floor(Math.random() * notes.length)];
+        }
+        renderLCD();
+      }, 450);
+    }
+
+    function stopTunerSim() {
+      clearInterval(tunerTimer);
+    }
+
+    function startLooperSim() {
+      clearInterval(looperTimer);
+      looperTimer = setInterval(() => {
+        if (state.looperState !== 'STOPPED') {
+          state.looperProgress = (state.looperProgress + 4) % 100;
+          if (state.mode === 'LOOPER') renderLCD();
+        }
+      }, 100);
+    }
+
+    document.getElementById('btnComboTuner').addEventListener('click', () => {
+      state.mode = state.mode === 'TUNER' ? 'PLAY' : 'TUNER';
+      if (state.mode === 'TUNER') {
+        startTunerSim();
+        logAction('Combo A+B: Tuner Activated');
+      } else {
+        stopTunerSim();
+        logAction('Tuner Deactivated');
+      }
+      renderLCD();
+      updateLEDs();
+    });
+
+    document.getElementById('btnComboLooper').addEventListener('click', () => {
+      state.mode = state.mode === 'LOOPER' ? 'PLAY' : 'LOOPER';
+      renderLCD();
+      updateLEDs();
+      logAction(state.mode === 'LOOPER' ? 'Hold A+B: Looper Mode' : 'Exited Looper');
+    });
+
+    // --- Initialize ---
+    updateKnobVisuals();
+    renderLCD();
+    updateLEDs();
+  </script>
+</body>
+</html>
