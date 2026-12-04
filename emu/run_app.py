@@ -320,7 +320,8 @@ class Machine:
     def boot_gui(self):
         """Bypass MainApp (BT/DSP heavy): start from reset, run the startup routine + GUI task + input tasks."""
         self.trace_calls = False
-        self.script_task(0x4beae, [(0x4b376,)] + self.start_input())
+        # MainApp also loads the effect library (flash 0x1a0000 -> RAM tables, 0x196d8) before the startup routine
+        self.script_task(0x4beae, [(0x196d8, 0x1a0000), (0x4b376,)] + self.start_input())
         self.script_task(self.ISR_TASK, [(0x558b4,), (0x5cb88, 1)], loop=True)
         self.cpu.pc = 0x11d24
 

@@ -59,7 +59,9 @@ to the main screen and saves the LCD. `python3 emu/viewer.py` opens a live Tk wi
 The 16 dots under the screen are the LED shift-register bits (meaning not mapped yet).
 
 How it works:
-* `Machine.boot_gui()` skips `MainApp` (Bluetooth/DSP) and runs the startup routine `0x4b376`, the input init `0x15894`,
+* `Machine.boot_gui()` skips `MainApp` (Bluetooth/DSP) and runs the effect-library loader `0x196d8(0x1a0000)` (what `MainApp` does at `0x4c02a`: it
+  parses the 93-effect library from flash into RAM tables; without it the block EFFECT widget shows "?" because the getter `0x1966a` returns NULL),
+  then the startup routine `0x4b376`, the input init `0x15894`,
   the key-scan task creator `0x49b16`, and a small task that calls the timer ISR `0x558b4` once per tick
   (pin snapshot and quadrature decode; the real timer-3 interrupt is not modelled).
 * High-level emulation (HLE): SPI flash driver, busy-wait delays, LCD SPI (the blit `0x48722` is captured into a
