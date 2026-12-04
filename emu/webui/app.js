@@ -5,12 +5,20 @@ const log = (t) => { $('statusLog').textContent = t; };
 
 // --- LCD + LED stream (server-sent events) ---
 const ctx = $('lcd').getContext('2d');
+let smooth = true;                       // small anti-aliasing: bilinear upscale into a 3x canvas (key P toggles)
+let lastImg = null;
+function paint() {
+  if (!lastImg) return;
+  ctx.imageSmoothingEnabled = smooth;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(lastImg, 0, 0, 480, 384);
+}
 const es = new EventSource('/stream');
 es.onmessage = (e) => {
   const m = JSON.parse(e.data);
   if (m.png) {
     const img = new Image();
-    img.onload = () => ctx.drawImage(img, 0, 0);
+    img.onload = () => { lastImg = img; paint(); };
     img.src = 'data:image/png;base64,' + m.png;
   }
   window.ledBits = m.leds;
@@ -78,11 +86,22 @@ $('btnComboTuner').addEventListener('click', () => combo(150));
 $('btnComboLooper').addEventListener('click', () => combo(1500));
 
 // --- keyboard ---
-const HOLD = { '1': 'FS1', '2': 'FS2', '3': 'DRUM', '4': 'GLOBAL', '5': 'SAVE', Escape: 'EXIT', Enter: 'PARA' };
+const HOLD = { ArrowLeft: 'FS1', ArrowRight: 'FS2', '1': 'FS1', '2': 'FS2', '3': 'DRUM', '4': 'GLOBAL', '5': 'SAVE', Escape: 'EXIT', Enter: 'PARA' };
 const TURN = { q: ['L', 1], a: ['L', -1], w: ['M', 1], s: ['M', -1], e: ['R', 1], d: ['R', -1], ArrowUp: ['PARA', 1], ArrowDown: ['PARA', -1] };
 const smallEl = { L: $('knobMaster'), M: $('knobBpm'), R: $('knobPvol'), PARA: paraKnob };
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'p' || e.key === 'P') { smooth = !smooth; paint(); return; }
   if (e.key in HOLD) { e.preventDefault(); if (!e.repeat) send({ t: 'press', name: HOLD[e.key] }); }
   else if (e.key in TURN) { e.preventDefault(); const [n, d] = TURN[e.key]; turn(n, d); spin(n, smallEl[n], d, n === 'PARA' ? 30 : 6); }
 });
 window.addEventListener('keyup', (e) => { if (e.key in HOLD) send({ t: 'release', name: HOLD[e.key] }); });
+
+// --- the LCD itself acts as the PARA encoder: wheel = turn, click = push ---
+const lcdBox = $('lcdScreen');
+lcdBox.style.cursor = 'pointer';
+lcdBox.title = 'Scroll = PARA knob, click = PARA push';
+lcdBox.addEventListener('wheel', (e) => { e.preventDefault(); rotatePara(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+lcdBox.addEventListener('pointerdown', (e) => { e.preventDefault(); send({ t: 'press', name: 'PARA' }); });
+window.addEventListener('pointerup', () => {});
+lcdBox.addEventListener('pointerup', () => send({ t: 'release', name: 'PARA' }));
+lcdBox.addEventListener('pointerleave', (e) => { if (e.buttons) send({ t: 'release', name: 'PARA' }); });

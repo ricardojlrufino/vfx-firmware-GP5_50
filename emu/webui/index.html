@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet">
   <style>
     #lcdScreen { height: auto !important; padding: 0 !important; aspect-ratio: 160 / 128; }
-    #lcd { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+    #lcd { width: 100%; height: 100%; display: block; image-rendering: auto; }
     .btn-down { transform: translateY(1.5px) scale(0.94); }
     :root {
       --chassis-top: #585c62;
@@ -359,7 +359,7 @@
       <div class="flex gap-3 items-start">
         <!-- Color LCD Screen -->
         <div class="lcd-bezel flex-1 min-w-0">
-          <div class="lcd-screen" id="lcdScreen"><canvas id="lcd" width="160" height="128"></canvas></div>
+          <div class="lcd-screen" id="lcdScreen"><canvas id="lcd" width="480" height="384"></canvas></div>
         </div>
 
         <!-- Right Side: PARA Knob + VALETON Logo -->
@@ -482,7 +482,7 @@
     <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 text-xs">
       <div class="flex items-center justify-between text-slate-400 mb-1.5">
         <span class="font-semibold uppercase tracking-wider text-[10px]">Simulator Status</span>
-        <span class="text-[10px] text-slate-500">Keys: QA WS ED · ↑↓ · Enter · 1-5 · Esc</span>
+        <span class="text-[10px] text-slate-500">Keys: QA WS ED · ↑↓ · ←→ FS A/B · Enter · 1-5 · Esc</span>
       </div>
       <div id="statusLog" class="font-mono text-[11px] text-blue-300 truncate">
         Connecting to the emulator…

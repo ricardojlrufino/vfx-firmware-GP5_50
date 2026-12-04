@@ -74,6 +74,7 @@ class Machine:
         self.pc_samples = []
         self.keys = set()                 # pressed keys: 'DRUM','EXIT','GLOBAL','SAVE','FS1','FS2','PARA'
         self.enc = {n: {'idx': 0, 'queue': []} for n in ('M', 'R', 'L', 'PARA')}
+        self.press_tick, self.pending_release = {}, {}
         self.leds = (0, 0)                # last shift-register output bytes (LED bits)
         self.scan_div = 12                # ticks (ms) each quadrature phase is held (key scan runs every 10 ms)
         self._scans = 0
@@ -92,8 +93,19 @@ class Machine:
     ENC_PINS = {'M': 0, 'R': 2, 'L': 4}          # shift-register pins (A, B = pin, pin+1)
     RING = [(1, 1), (0, 1), (0, 0), (1, 0)]      # Gray ring, detent = (1,1)
 
-    def press(self, key): self.keys.add(key)
-    def release(self, key): self.keys.discard(key)
+    MIN_HOLD_MS = 80                  # key scan is 10 ms + debounce: a shorter tap would never be seen by the firmware
+
+    def press(self, key):
+        self.keys.add(key)
+        self.press_tick[key] = self.ticks
+        self.pending_release.pop(key, None)
+
+    def release(self, key):
+        due = self.press_tick.get(key, -10**9) + self.MIN_HOLD_MS
+        if key in self.keys and self.ticks < due:
+            self.pending_release[key] = due       # quick tap: keep it down until the minimum hold time
+        else:
+            self.keys.discard(key)
 
     def turn(self, name, direction, clicks=1):
         q = self.enc[name]['queue']
@@ -339,6 +351,9 @@ class Machine:
 
     def fire_tick(self):
         self.ticks += 1
+        for k in [k for k, d in self.pending_release.items() if self.ticks >= d]:
+            del self.pending_release[k]
+            self.keys.discard(k)
         if self.ticks % self.scan_div == 0:
             self._step_encoders()
         self.next_tick = self.cpu.instructions + TICK_INSTR
