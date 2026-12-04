@@ -1,0 +1,7 @@
+{
+  "file": "work/gp50-v1.1.0/sec_62.bin",
+  "bytes": 1427136,
+  "sha256": "f162db977ff009a20b8e1729a9d41451bf9ca9113060f37d8e7285b1c5c36575",
+  "load_address": 65536,
+  "signature_at_offset_c0": "0xb0bebdc9"
+}

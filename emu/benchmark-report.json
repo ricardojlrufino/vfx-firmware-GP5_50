@@ -1,0 +1,8 @@
+{
+  "instructions": 5000000,
+  "seconds": 0.0587671829998726,
+  "million_instructions_per_second": 85.0814986318272,
+  "status": 0,
+  "trace": false,
+  "workload": "j8 self-loop, one ROM region, no hooks"
+}

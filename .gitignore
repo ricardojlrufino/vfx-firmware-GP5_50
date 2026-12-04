@@ -2,3 +2,9 @@ work/.venv/
 __pycache__/
 *.pyc
 work/ghidra-proj/
+emu/libnds32.so
+emu/tests/build/
+emu/build/
+emu/*.elf
+emu/*.o
+emu/tests/**/*.elf

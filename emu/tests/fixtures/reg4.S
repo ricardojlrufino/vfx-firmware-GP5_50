@@ -1,0 +1,60 @@
+.text
+.global _start
+_start:
+ la $r20,result
+ movi $r0,100
+ addi45 $r0,#1
+ movi $r1,101
+ addi45 $r1,#1
+ movi $r2,102
+ addi45 $r2,#1
+ movi $r3,103
+ addi45 $r3,#1
+ movi $r4,104
+ addi45 $r4,#1
+ movi $r5,105
+ addi45 $r5,#1
+ movi $r6,106
+ addi45 $r6,#1
+ movi $r7,107
+ addi45 $r7,#1
+ movi $r8,108
+ addi45 $r8,#1
+ movi $r9,109
+ addi45 $r9,#1
+ movi $r10,110
+ addi45 $r10,#1
+ movi $r11,111
+ addi45 $r11,#1
+ movi $r16,116
+ addi45 $r16,#1
+ movi $r17,117
+ addi45 $r17,#1
+ movi $r18,118
+ addi45 $r18,#1
+ movi $r19,119
+ addi45 $r19,#1
+ mov55 $r24,$r8
+ mov55 $r25,$r9
+ mov55 $r26,$r10
+ mov55 $r27,$r11
+ swi $r16,[$r20+#0]
+ swi $r17,[$r20+#4]
+ swi $r18,[$r20+#8]
+ swi $r19,[$r20+#12]
+ swi $r0,[$r20+#16]
+ swi $r1,[$r20+#20]
+ swi $r2,[$r20+#24]
+ swi $r3,[$r20+#28]
+ swi $r4,[$r20+#32]
+ swi $r5,[$r20+#36]
+ swi $r6,[$r20+#40]
+ swi $r7,[$r20+#44]
+ la $r0,result
+ lmw.bim $r8,[$r0],$r19,#0
+.global test_done
+test_done: break 0
+.section .bss
+.align 3
+.global result
+result: .space 48

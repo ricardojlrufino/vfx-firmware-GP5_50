@@ -100,3 +100,14 @@ Como foi fechado: a máscara de teclas de `0x17e8a` é `0xF8C0` (bits 6, 7, 11�
 - Achar o tick do FreeRTOS e quais periféricos o boot toca antes de `0x279c8`.
 - Interpretador NDS32 e validação contra `nds32le-elf-run`.
 - Confirmar no pedal real (resolução, cores, ordem R/B).
+
+## Estado do interpretador NDS32 (2026-12-04)
+
+Escrito pelo Codex (rodado na TUI), em `emu/`; conferido aqui (build, `make test`, sanitizer e um teste próprio). Detalhes em `emu/README.md`.
+
+- Núcleo em C + wrapper Python (`emu/nds32.py`): memória, MMIO por faixa, **ganchos de código**, trace, parada por endereço. Compila com `-Wall -Wextra -Werror`.
+- Validado: 13 programas comparados com o `nds32le-elf-run` (registradores e memória iguais, inclui FPU double); `memset` e 6 `snprintf` do firmware real; decodificador sem divergência em 415.920 instruções do `sec_62.dis`; ASan/UBSan em 1.163.840 chamadas, 0 falhas; 85 M instr/s num laço sintético.
+- Conferido por mim: `lcd_cmd(0x2A)` real (`0x48620`) roda em 39 instruções com MMIO em `0x40010004` e gancho em `0x63662` (SPI): DC e CS descem, o SPI recebe `0x2A`, CS e DC sobem.
+- `make test` **retorna falha** (342 registros). Não são código: são bytes ASCII ("ADDR", "ange"…) que o objdump decodifica como extensões de áudio da Andes e o núcleo rejeita; 8 são `jr???` do próprio objdump.
+- **Não coberto:** EX9/IFC, `lmwzb/smwzb`, interrupções (`raise_irq` só marca pendência), exceções, `iret/syscall/trap`, MMU/cache, detalhes da FPU (NaN, denormais, arredondamento). Nenhum periférico, nenhum boot.
+- **Licença:** o decodificador foi extraído das tabelas do `nds32le-elf-objdump` (binutils, GPL) e está marcado `GPL-3.0-or-later` (`emu/DECODER-NOTES.md`). Não é "clean room": vale para quem for redistribuir.

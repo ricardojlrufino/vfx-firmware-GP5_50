@@ -1,0 +1,70 @@
+{
+  "passed": 16,
+  "failed": 0,
+  "tests": [
+    {
+      "name": "memory",
+      "status": "passed"
+    },
+    {
+      "name": "overlap",
+      "status": "passed"
+    },
+    {
+      "name": "rom",
+      "status": "passed"
+    },
+    {
+      "name": "fault",
+      "status": "passed"
+    },
+    {
+      "name": "mmio",
+      "status": "passed"
+    },
+    {
+      "name": "mmio_width",
+      "status": "passed"
+    },
+    {
+      "name": "hook",
+      "status": "passed"
+    },
+    {
+      "name": "redirect",
+      "status": "passed"
+    },
+    {
+      "name": "budget",
+      "status": "passed"
+    },
+    {
+      "name": "stop",
+      "status": "passed"
+    },
+    {
+      "name": "unknown",
+      "status": "passed"
+    },
+    {
+      "name": "trace",
+      "status": "passed"
+    },
+    {
+      "name": "irq",
+      "status": "passed"
+    },
+    {
+      "name": "callback_error",
+      "status": "passed"
+    },
+    {
+      "name": "fetch_boundary",
+      "status": "passed"
+    },
+    {
+      "name": "fpu_state",
+      "status": "passed"
+    }
+  ]
+}

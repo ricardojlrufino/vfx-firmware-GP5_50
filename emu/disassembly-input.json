@@ -1,0 +1,9 @@
+{
+  "firmware_bytes": 1427136,
+  "bytes_represented_by_dis_rows": 1334474,
+  "bytes_not_represented_by_dis_rows": 92662,
+  "records_by_size": {
+    "2": 239369,
+    "4": 213934
+  }
+}
