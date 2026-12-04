@@ -33,6 +33,7 @@ G_MFR, G_ID, G_MODE, G_SIZE = GP + 0x9c90, GP + 0x9c91, GP + 0x9c93, GP + 0x9c98
 NO_AUTO = {0x40021008, 0x40021024}     # clock dividers: all-ones would be wrong (divide by zero)
 DEFAULT_READS = {0x40003014: 0x4000,  # LCD SPI master status: bit14 TX has room, bit4 busy=0
     
+    0x40032034: 0xffffffff, 0x4002105c: 0xffffffff, 0x4002800c: 0xffffffff,   # ready flags polled during boot
     0x40023010: 0x2,      # efuse/ID block: bit1 = done
     0x40021078: 0x1,      # clock block: PLL locked (nonzero)
     0x40026034: 0x1,      # audio PLL lock (bit0)
@@ -71,6 +72,11 @@ class Machine:
         self.quiet_console = False
         self.next_tick = TICK_INSTR
         self.pc_samples = []
+        self.keys = set()                 # pressed keys: 'DRUM','EXIT','GLOBAL','SAVE','FS1','FS2','PARA'
+        self.enc = {n: {'idx': 0, 'queue': []} for n in ('M', 'R', 'L', 'PARA')}
+        self.leds = (0, 0)                # last shift-register output bytes (LED bits)
+        self.scan_div = 12                # ticks (ms) each quadrature phase is held (key scan runs every 10 ms)
+        self._scans = 0
         self._install_hooks()
 
     # -- MMIO -------------------------------------------------------------
@@ -81,8 +87,49 @@ class Machine:
         if n == 0 and not self.quiet:
             print(f'  [mmio {kind} {size}] {addr:#010x} = {val:#x}  pc={self.cpu.pc:#x}')
 
+    # -- input (keyboard -> pins) ------------------------------------------
+    PIN_KEYS = {'DRUM': 6, 'EXIT': 7, 'GLOBAL': 12, 'SAVE': 13, 'FS1': 14, 'FS2': 15}
+    ENC_PINS = {'M': 0, 'R': 2, 'L': 4}          # shift-register pins (A, B = pin, pin+1)
+    RING = [(1, 1), (0, 1), (0, 0), (1, 0)]      # Gray ring, detent = (1,1)
+
+    def press(self, key): self.keys.add(key)
+    def release(self, key): self.keys.discard(key)
+
+    def turn(self, name, direction, clicks=1):
+        q = self.enc[name]['queue']
+        q += [direction] * (4 * clicks)
+
+    def _enc_bits(self, name):
+        e = self.enc[name]
+        return self.RING[e['idx']]
+
+    def _step_encoders(self):
+        for e in self.enc.values():
+            if e['queue']:
+                e['idx'] = (e['idx'] + e['queue'].pop(0)) % 4
+
+    def _scan_inputs(self):
+        word = 0xFFFF
+        for k, p in self.PIN_KEYS.items():
+            if k in self.keys:
+                word &= ~(1 << p)
+        for n, p in self.ENC_PINS.items():
+            a, b = self._enc_bits(n)
+            word = (word & ~(3 << p)) | (a << p) | (b << (p + 1))
+        return word
+
+    def _gpio_in(self, addr):
+        if addr == 0x40010000:                   # port A in: bit15 = PARA push (0 = pressed)
+            return 0xFFFFFFFF & ~(0x8000 if 'PARA' in self.keys else 0)
+        if addr == 0x40010030:                   # port B in: bits 2,3 = PARA quadrature
+            a, b = self._enc_bits('PARA')
+            return 0xFFFFFFF3 | (a << 2) | (b << 3)
+        return None
+
     def _mmio_read(self, addr, size):
-        v = self.reg_values.get(addr, self.regs.get(addr, 0))
+        v = self._gpio_in(addr)
+        if v is None:
+            v = self.reg_values.get(addr, self.regs.get(addr, 0))
         self.last_reads = (self.last_reads + [addr])[-6:]
         self.mmio_reads += 1
         self._log('R', addr, size, v)
@@ -144,6 +191,14 @@ class Machine:
             return f
         self.hook(0x1574e, ret(0), 'dsp_pending')
         self.hook(0x4692c, ret(1), 'dsp_present')
+
+        # shift register 0x48e72(_, out, in, 2): out[0..1] = LEDs, in[0..1] = keys/encoders (0 = active)
+        def shiftreg(cpu):
+            out, inp = cpu.r[1], cpu.r[2]
+            self.leds = tuple(cpu.read_bytes(out, 2))
+            w = self._scan_inputs()
+            cpu.write_bytes(inp, bytes((w & 0xff, w >> 8)))
+        self.hook(0x48e72, shiftreg, 'shiftreg')
 
         # LCD SPI master: byte-wise transmit (buf, len) - the pixels are taken at lcd_blit instead
         self.hook(0x63662, lambda cpu: None, 'lcd_spi_tx')
@@ -217,29 +272,45 @@ class Machine:
     # -- guest call scripts ------------------------------------------------
     TRAMP = 0x1ffff0          # unused flash address used as the return point of scripted calls
 
-    def script_task(self, entry, calls, then_sleep=True):
+    def script_task(self, entry, calls, then_sleep=True, loop=False):
         """Replace the task body at `entry` by a sequence of guest calls (func, args...).
         Runs in the task's own context (its stack), then blocks forever with vTaskDelay."""
         queue = list(calls)
 
         def next_call(cpu):
+            if loop and not queue:
+                queue.extend(calls)
             if queue:
                 fn, *args = queue.pop(0)
                 for i, a in enumerate(args):
                     cpu.r[i] = a
-                cpu.r[30] = self.TRAMP
+                cpu.write_bytes(cpu.r[31], bytes(8))      # stack args 5/6 (xTaskCreate-style calls) read as 0
+                cpu.r[30] = entry
                 cpu.pc = fn
                 self.trace_calls and print(f'  [script] call {fn:#x}{tuple(args)}')
             elif then_sleep:
                 cpu.r[0] = 0x7fffffff
-                cpu.r[30] = self.TRAMP
+                cpu.r[30] = entry
                 cpu.pc = 0x5cb88                      # vTaskDelay(forever)
             else:
                 cpu.pc = cpu.r[30]
         self.hook(entry, next_call, 'script_entry')
-        self.hook(self.TRAMP, next_call, 'script_next')
 
     trace_calls = True
+
+    ISR_TASK = 0x1fff00       # fake flash entry of the task that stands in for the timer-3 ISR
+    def start_input(self, prio=4):
+        """Key scan task (what MainApp does after the startup routine) + a task that runs the 0.5 ms timer ISR
+        (0x558b4: pin snapshot + quadrature decode) once per tick."""
+        self.cpu.write_bytes(RAM_BASE + RAM_SIZE - 0x100, b'ISR\0')
+        return [(0x15894,), (0x49b16,), (0x5c6d0, self.ISR_TASK, RAM_BASE + RAM_SIZE - 0x100, 0x400, 0, prio, 0)]
+
+    def boot_gui(self):
+        """Bypass MainApp (BT/DSP heavy): start from reset, run the startup routine + GUI task + input tasks."""
+        self.trace_calls = False
+        self.script_task(0x4beae, [(0x4b376,)] + self.start_input())
+        self.script_task(self.ISR_TASK, [(0x558b4,), (0x5cb88, 1)], loop=True)
+        self.cpu.pc = 0x11d24
 
     # -- running ----------------------------------------------------------
     def save_png(self, path, scale=3, swap=True, rotate180=True):
@@ -265,6 +336,8 @@ class Machine:
 
     def fire_tick(self):
         self.ticks += 1
+        if self.ticks % self.scan_div == 0:
+            self._step_encoders()
         self.next_tick = self.cpu.instructions + TICK_INSTR
         ctrl = self.regs.get(TIMER1, 0)
         if (ctrl & 1) and (ctrl & 0x1000):
@@ -309,12 +382,13 @@ def main():
     ap.add_argument('--start', type=lambda s: int(s, 0), default=0x11d24)
     ap.add_argument('--auto', action='store_true', help='when stuck, answer all-ones on the last polled register and go on (logged)')
     ap.add_argument('--quiet', action='store_true')
-    ap.add_argument('--gui', action='store_true', help='replace MainApp (BT-heavy) by a mini bootstrap that starts the GUI task')
+    ap.add_argument('--gui', action='store_true', help='replace MainApp (BT-heavy) by a mini bootstrap that starts the GUI + input tasks')
+    ap.add_argument('--png', help='write the final LCD frame to this PNG file')
     args = ap.parse_args()
     m = Machine(quiet=args.quiet)
     m.cpu.pc = args.start
     if args.gui:
-        m.script_task(0x4beae, [(0x2800a,)])
+        m.boot_gui()
     st = m.run(args.budget)
     auto = []
     while args.auto and m.stuck and len(auto) < 60:
@@ -334,6 +408,8 @@ def main():
     if st in (2, 3, 5):
         print('error:', m.cpu.error)
     print('hooks called:', m.hooks_called)
+    if args.png:
+        m.save_png(args.png)
 
 
 if __name__ == '__main__':

@@ -43,3 +43,28 @@ Conferido no simulador: quociente prevalece quando destinos de `divr` coincidem;
 Sem cobertura completa: EX9/IFC, DSP de áudio, `lmwzb/smwzb`, efeitos de sistema/MMU/cache, exceções, `iret/syscall/trap`, arredondamento/flags/NaNs/denormais da FPU. `mfsr/mtsr` são armazenamento plano. **Zero** execuções em hardware, boots completos, modelos de periféricos ou testes de entrega de IRQ. O laço sintético de 5 milhões de `j8` mediu 78,6 milhões de instruções/s; não representa o boot.
 
 Entrada e assinatura: `firmware-input.json`. Proveniência e licença GPL-3.0-or-later dos metadados do decodificador: `DECODER-NOTES.md`. Versões incompatíveis encontradas durante a integração foram preservadas em `integration-backup/`; não participam do build.
+
+## Running the real app (`run_app.py`, `viewer.py`)
+
+`python3 emu/run_app.py --gui --budget 60000000 --png out.png` boots the real `sec_62.bin` from the reset vector
+to the main screen and saves the LCD. `python3 emu/viewer.py` opens a live Tk window (needs `tkinter`):
+
+| Keys | Control |
+|---|---|
+| Q / A, W / S, E / D | L, M, R knobs (Master, BPM, P-VOL) +/- |
+| Up / Down / mouse wheel | PARA knob (preset) |
+| Enter | PARA push |
+| 1, 2, 3, 4, 5, Esc | FS1, FS2, DRUM, GLOBAL, SAVE, EXIT |
+
+The 16 dots under the screen are the LED shift-register bits (meaning not mapped yet).
+
+How it works:
+* `Machine.boot_gui()` skips `MainApp` (Bluetooth/DSP) and runs the startup routine `0x4b376`, the input init `0x15894`,
+  the key-scan task creator `0x49b16`, and a small task that calls the timer ISR `0x558b4` once per tick
+  (pin snapshot and quadrature decode; the real timer-3 interrupt is not modelled).
+* High-level emulation (HLE): SPI flash driver, busy-wait delays, LCD SPI (the blit `0x48722` is captured into a
+  framebuffer, byte-swapped RGB565, panel rotated 180 degrees), ADC (battery 3.9 V), DSP link (`0x1574e`, `0x4692c`, `0x4699c`),
+  shift register `0x48e72` (keys/encoders in, LEDs out; 0 = pressed) and the PARA GPIO bits (`0x40010000` bit 15, `0x40010030` bits 2/3).
+* Encoders are Gray rings ((1,1),(0,1),(0,0),(1,0)), 4 phases per click, each phase held 12 ms.
+* Addresses: CPU address = file offset + 0x10000. `jal` targets printed in `work/.../sec_62.dis` are *file offsets*.
+* Not modelled: audio/DSP, Bluetooth, UART, USB, other timers, expression-pedal ADC (reads 0).
