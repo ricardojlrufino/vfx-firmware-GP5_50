@@ -17,6 +17,7 @@ from nds32 import CPU
 ROOT = HERE.parent
 FW62 = ROOT / 'work/gp50-v1.1.0/sec_62.bin'
 FW65 = ROOT / 'work/gp50-v1.1.0/sec_65.bin'
+FW66 = ROOT / 'work/gp50-v1.1.0/sec_66.bin'     # DSP-side data (DSP flash 0x114000): cab / Tone Clone records
 FLASH_SIZE = 0x200000
 APP_FLASH, DATA_FLASH = 0x10000, 0x190000
 RAM_BASE, RAM_SIZE = 0x20000000, 0x4c000
@@ -182,6 +183,7 @@ class Machine:
 
         # DSP-link watchdog: reboots after >10 polls without a reply from the (unmodelled) DSP/BT link
         self.hook(0x4699c, lambda cpu: None, 'dsp_watchdog')
+        self._dsp_list_hooks()
 
         # LCD: lv flush_cb (0x40786) hands the area + RGB565 pixels to 0x48722(x1,x2,y1,y2,color_p)
         def lcd_blit(cpu):
@@ -316,6 +318,28 @@ class Machine:
         (0x558b4: pin snapshot + quadrature decode) once per tick."""
         self.cpu.write_bytes(RAM_BASE + RAM_SIZE - 0x100, b'ISR\0')
         return [(0x15894,), (0x49b16,), (0x5c6d0, self.ISR_TASK, RAM_BASE + RAM_SIZE - 0x100, 0x400, 0, prio, 0)]
+
+    def _dsp_list_hooks(self):
+        """DSP answers for the list queries the DSP/BT task (0x46c60) makes at boot: the cab/IR list (0x19990(id), cmd 0x2002,
+        ids 0-40) and the Tone Clone list (0x19d42(id), cmd 0x7002, ids 0-79). The records (0x48 bytes) come from sec_66 (DSP flash
+        0x114000, records from +0x10: 0-40 cabs, 41-120 Tone Clone) and are stored the way the firmware's reply handlers
+        0x19c9a / 0x1a052 do, so the block-4 (CAB) and block-9 (N->S) EFFECT lookups (0x199b0 / 0x19d62) find the names."""
+        if not FW66.exists():
+            return
+        data = FW66.read_bytes()
+
+        def query(table, first, count):
+            def f(cpu):
+                i = cpu.r[0] & 0xff
+                if i < count:
+                    rec = bytearray(data[0x10 + (first + i) * 0x48:0x10 + (first + i + 1) * 0x48])
+                    rec[0:2] = i.to_bytes(2, 'little')          # reply index (Tone Clone ids restart at 0)
+                    cpu.write_bytes(table + i * 0x48 + 2, bytes(rec))
+                    cpu.write_bytes(table + 1, b'\x01')           # 'has entries' flag set by the handlers
+                cpu.r[0] = 0
+            return f
+        self.hook(0x19990, query(GP - 13780, 0, 41), 'dsp_cab_query')
+        self.hook(0x19d42, query(GP - 10824, 41, 80), 'dsp_tone_query')
 
     def boot_gui(self):
         """Bypass MainApp (BT/DSP heavy): start from reset, run the startup routine + GUI task + input tasks."""

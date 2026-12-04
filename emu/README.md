@@ -67,6 +67,11 @@ How it works:
 * High-level emulation (HLE): SPI flash driver, busy-wait delays, LCD SPI (the blit `0x48722` is captured into a
   framebuffer, byte-swapped RGB565, panel rotated 180 degrees), ADC (battery 3.9 V), DSP link (`0x1574e`, `0x4692c`, `0x4699c`),
   shift register `0x48e72` (keys/encoders in, LEDs out; 0 = pressed) and the PARA GPIO bits (`0x40010000` bit 15, `0x40010030` bits 2/3).
+* Cab (block 4) and N->S/Tone Clone (block 9) names are not in the effect library: the DSP/BT task (`0x46c60`) asks the DSP for the cab list
+  (`0x19990(id)`, ids 0-40) and the Tone Clone list (`0x19d42(id)`, ids 0-79) and the answers fill RAM tables (0x48-byte records at
+  `gp-13780` / `gp-10824`). The emulator answers these two queries from `work/gp50-v1.1.0/sec_66.bin` (DSP flash `0x114000`, records from
+  `+0x10`: 0-40 cabs, 41-120 Tone Clone; Tone Clone indices restart at 0) by writing the record where the real reply handlers
+  (`0x19c9a` / `0x1a052`) would. Without it the EFFECT row of CAB and N->S is blank.
 * Encoders are Gray rings ((1,1),(0,1),(0,0),(1,0)), 4 phases per click, each phase held 12 ms.
 * Addresses: CPU address = file offset + 0x10000. `jal` targets printed in `work/.../sec_62.dis` are *file offsets*.
 * Not modelled: audio/DSP, Bluetooth, UART, USB, other timers, expression-pedal ADC (reads 0).
