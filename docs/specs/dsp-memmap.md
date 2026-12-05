@@ -1,16 +1,16 @@
-# Mapa de memória do DSP por bloco (emulado)
+# DSP memory map per block (emulated)
 
-Ferramenta: `NBLK=300 work/.venv/bin/python tools/dsp_memmap.py work/patched/sec_63_vfx.bin work/gp50-v1.1.0/sec_67.bin work/gp50-v1.1.0/dsp_ram`
-(`NBLK` = blocos de áudio de 64 quadros por módulo, padrão 1; `COMP` = módulo do bloco 10 carregado na janela companheira, padrão 0).
-Saída completa da última execução (300 blocos): apêndice no fim deste arquivo. Reaproveita o `Emu` de `tools/emu_dsp_vfx.py` (Unicorn). **Nada medido no aparelho.**
+Tool: `NBLK=300 work/.venv/bin/python tools/dsp_memmap.py work/patched/sec_63_vfx.bin work/gp50-v1.1.0/sec_67.bin work/gp50-v1.1.0/dsp_ram`
+(`NBLK` = audio blocks of 64 frames per module, default 1; `COMP` = block 10 module loaded into the companion window, default 0).
+Full output of the last run (300 blocks): appendix at the end of this file. Reuses the `Emu` from `tools/emu_dsp_vfx.py` (Unicorn). **Nothing measured on the device.**
 
-## Heap (só no boot)
-O malloc (`FUN_00004634`) só é chamado por `FUN_00005274` (carga da biblioteca) e por rotinas de lista; **estado de efeito não vem do heap**.
-Com a regra real de tamanho `(n+11)&~7` (o teste antigo usava `(n+7)&~7`, que subestimava): **0x500 usados de 0x1000, sobram 0xB00 = 2816 bytes**
-(sem slots VFX). O "≈ 3,5 KB" do spec era estimativa; este é o valor emulado. Os limites do heap (`0x20003AE8–0x20004AE8`) vêm do teste existente, não foram reconfirmados no firmware.
+## Heap (boot only)
+The malloc (`FUN_00004634`) is only called by `FUN_00005274` (library load) and by list routines; **effect state does not come from the heap**.
+With the real size rule `(n+11)&~7` (the old test used `(n+7)&~7`, which underestimated): **0x500 used of 0x1000, 0xB00 = 2816 bytes remain**
+(without VFX slots). The spec's "≈ 3.5 KB" was an estimate; this is the emulated value. The heap bounds (`0x20003AE8–0x20004AE8`) come from the existing test and were not reconfirmed in the firmware.
 
-## Janelas por bloco (estado do módulo = sobra da janela de código)
-| Bloco | Janela 1 | Maior código | Maior estado tocado (high-water) | Janela 2 (`0x28…`) |
+## Windows per block (module state = leftover of the code window)
+| Block | Window 1 | Largest code | Largest state touched (high-water) | Window 2 (`0x28…`) |
 |---|---|---|---|---|
 | 0 | 0xC00 | 0xA60 | 0xA88 | — |
 | 1 | 0x2C00 | 0x1910 | 0x2A94 | — |
@@ -20,29 +20,53 @@ Com a regra real de tamanho `(n+11)&~7` (o teste antigo usava `(n+7)&~7`, que su
 | 5 | 0x1400 | 0x1394 | 0x13C4 | 0x800 |
 | 6 (MOD, VFX) | 0x2000 | 0x1020 | 0x17A8 | — |
 | 7 | 0xC400 | 0x1110 | 0xBECD | — |
-| 8 (reverb) | 0x7000 | 0x118 (adaptador) | **0x6CBC** com o motor carregado (ver abaixo) | — |
-| 9 | 0x4400 (mesmo `dst` do bloco 3) | 0x1910 | 0x194C | 0x2400 |
+| 8 (reverb) | 0x7000 | 0x118 (adapter) | **0x6CBC** with the engine loaded (see below) | — |
+| 9 | 0x4400 (same `dst` as block 3) | 0x1910 | 0x194C | 0x2400 |
 
-## Bloco 8 (reverb): adaptador + motor no bloco 10
-- Cada módulo de reverb de fábrica tem só 0xC8–0x118 bytes: converte os parâmetros, guarda o estado em `0x100184D0` e salta por um ponteiro em `0x10018800` (init) / `0x10018804` (process).
-- Esses ponteiros pertencem ao **motor**, que o firmware carrega com `FUN_00005328(10, idx, janela companheira)` em `FUN_0000662c`, quando o byte de estado `+0x17B` do bloco não é `0xFF`. O bloco 10 tem 2 módulos: 0 = motor (`init=0x10018EBD`), 1 = vazio (`bx lr`).
-- A tabela de janelas (`0x200016F8`) tem um **par por bloco**: janela principal e janela companheira. A companheira é a **cauda** da principal (bloco 8: `0x10018800`, 0x6C00 de uma janela `0x10018400`, 0x7000). Só os blocos 5 (`0x10009000`, 0x1000) e 8 têm companheira com tamanho. No bloco 5 o código dos módulos (≥ 0xEB0) já invade essa cauda, então nenhum companheiro separado pode estar em uso; a coluna `comp_hw` do bloco 5 na saída é só o estado do próprio módulo e deve ser ignorada.
-- Sem o motor carregado, `process` salta para PC=0 (foi o que a primeira medição mostrou). Com `COMP=0`: **0 erros nos 10 módulos**, estado total 0x6CBC de 0x7000 (companheira 0x68BC de 0x6C00; folga ≈ 0x344 bytes). Os 10 módulos dão o mesmo valor: é o layout do motor, não do adaptador.
-- **Não decifrado:** o índice do bloco 10 que o firmware usa por módulo (byte `+0x17B`). Assumi 0 (o motor). 300 blocos no bloco 8; o teste de 700 blocos abaixo foi feito antes de carregar o motor.
-- Consequência para VFX no reverb: um módulo VFX de reverb teria de trazer o próprio motor (ou usar o do bloco 10) e caber nos 0x7000 da janela, com folga de cerca de 0x344 bytes sobre o motor atual.
+## Block 8 (reverb): adapter + engine in block 10
+- Each factory reverb module is only 0xC8–0x118 bytes: it converts the parameters, stores the state at `0x100184D0` and jumps through a pointer at `0x10018800` (init) / `0x10018804` (process).
+- Those pointers belong to the **engine**, which the firmware loads with `FUN_00005328(10, idx, companion window)` in `FUN_0000662c`, when the block's state byte `+0x17B` is not `0xFF`. Block 10 has 2 modules: 0 = engine (`init=0x10018EBD`), 1 = empty (`bx lr`).
+- The window table (`0x200016F8`) has **one pair per block**: main window and companion window. The companion is the **tail** of the main one (block 8: `0x10018800`, 0x6C00 of a window `0x10018400`, 0x7000). Only blocks 5 (`0x10009000`, 0x1000) and 8 have a companion with a size. In block 5 the module code (≥ 0xEB0) already invades that tail, so no separate companion can be in use; the block 5 `comp_hw` column in the output is only the module's own state and should be ignored.
+- With the engine not loaded, `process` jumps to PC=0 (which is what the first measurement showed). With `COMP=0`: **0 errors in the 10 modules**, total state 0x6CBC of 0x7000 (companion 0x68BC of 0x6C00; headroom ≈ 0x344 bytes). All 10 modules give the same value: it is the engine layout, not the adapter's.
+- **Not deciphered:** the block 10 index the firmware uses per module (byte `+0x17B`). I assumed 0 (the engine). 300 blocks in block 8; the 700-block test below was done before loading the engine.
+- Consequence for VFX in the reverb: a VFX reverb module would have to bring its own engine (or use block 10's) and fit in the 0x7000 window, with about 0x344 bytes of headroom over the current engine.
 
-## Teste com vários blocos (NBLK=700, ≈ 1 s a 44,1 kHz)
-Cada módulo: `init` e 700 chamadas de `process` (64 quadros) com ruído estéreo ±0,5 e parâmetros em sequência: todos 50, todos 0, todos 100, depois sorteios 0–100 a cada 50 blocos.
-**Resultado: nenhum módulo tocou mais memória do que na execução de 1 bloco** (high-water e escritas fora da janela idênticos nos módulos com código, exceto o bloco 8, medido depois). Conferido por amostra (300 blocos): `process` altera o buffer, e o delay (bloco 7) escreve ~20 KB e dá a volta dentro da mesma janela, então os buffers circulares são alocados por inteiro no `init`/janela, não crescem com o tempo. Exceção: bloco 5, módulo 0, não mudou o sinal com esses parâmetros (só 52 bytes escritos).
+## Multi-block test (NBLK=700, ≈ 1 s at 44.1 kHz)
+Each module: `init` and 700 calls to `process` (64 frames) with stereo noise ±0.5 and parameters in sequence: all 50, all 0, all 100, then random values 0–100 every 50 blocks.
+**Result: no module touched more memory than in the 1-block run** (high-water and out-of-window writes identical in the modules with code, except block 8, measured later). Checked by sampling (300 blocks): `process` changes the buffer, and the delay (block 7) writes ~20 KB and wraps around inside the same window, so the circular buffers are allocated entirely in `init`/the window, and do not grow over time. Exception: block 5, module 0, did not change the signal with those parameters (only 52 bytes written).
 
-## Limites desta medição
-- Estado que dependa de eventos (troca de módulo ao vivo, BPM diferente, `on=0`, parâmetros fora de 0–100) não foi exercitado; o high-water vale para o caminho testado. 1 s não prova nada sobre tempos longos (LFOs lentos, caudas de reverb).
-- Bloco 10 tem janela principal nula na tabela; só o módulo 0 (motor) foi usado, como companheiro do bloco 8.
-- Blocos 3 e 9 usam a mesma janela 1 (`0x10004800`): são mutuamente exclusivos na RAM (AMP vs Tone Clone).
-- Janela 2 / escritas em `0x2800xxxx`: região do coprocessador, só medida como escritas; o significado de cada faixa não foi decifrado.
-- Sem interrupções, laço de áudio, DMA nem cache.
+## Chip RAM (hardware) and the `0x29000000` region — **to be confirmed**
+**RAM of the chips** (from the OpenGP5 linker scripts `platform/dsp/link.ld`, `platform/nds32/start/app.ld` and `docs/platform/hardware.md`; they describe the **GP-5** platform, **not read from the GP-50 or from its original firmware**; same SoC is an assumption):
+| Chip | Region | Size | Use (in OpenGP5, not in the original firmware) |
+|---|---|---|---|
+| DSP (Cortex-M4F) | `0x10000000–0x1001FFFF` | 128 KB | `LARGE` buffers 122 KB (`0x10000000–0x1001E7FF`) + audio DMA 6 KB at the top |
+| DSP (Cortex-M4F) | `0x20000000–0x20007FFF` | 32 KB | variables 19.5 KB, stack 4 KB, platform 5 KB |
+| Control (NDS32) | `0x20000000–0x20047FFF` | 288 KB | app `0x20004000–0x20044000` (256 KB), stack `0x20003000–0x20004000` |
+So the DSP has about **160 KB** of RAM, not 32 KB. The 32 KB is only the `0x2000…` bank. To confirm on the GP-50: the original firmware's own map (the `0x1001F400` zeroing and the window table `0x200016F8` suggest the same 128 KB, but the size of the `0x2000…` bank was not checked).
 
-## Apêndice: saída completa (`NBLK=300`, motor do bloco 10 na janela companheira do bloco 8, 0 erros)
+**Who accesses `0x29000000` (found by search in the DSP, section `0x63` disassembled as Thumb-2 at base `0x4000`; sections `0x62`, `0x65`–`0x67` have no aligned literal `0x29000000` that is an obvious reference, other matches were instruction bytes):**
+- `0xE6C8`: the *scatter-load* entry that zeroes **`0x29000000`, 0xD7580 bytes** at boot (already known).
+- `0x85B4` (literal) loaded at `0x8582` by an init routine that stores it in a state structure at `0x20003A4C+0x6C` (field `+0x28`), with `+0x2C` = **`0x0006BAC0`** loaded from `0x85B8` and also stored in `+0x30`.
+- `0x868C` (literal) stored in the same field `+0x28` by the routine at `0x8668`.
+- No other code reference to `0x29000000` found.
+
+**What it looks like (hypothesis, not confirmed): the LOOPER buffer.**
+- The state structure has a state byte (`+0` flags, `+1` state 0–5 dispatched by `tbb` at `0x862C` to `0x8668`, `0x8690`, `0x86C8`, `0x8774`, `0x87DC`), a start pointer (`+0x28`), a maximum length (`+0x2C`), a loop length (`+0x30`), a position (`+0x34`) and float volumes (`+0x18…+0x24`). It reads like a record / play / overdub state machine.
+- The app has the strings `LOOPER`, `Record`, `Recording`, `Overdub`, `MidiCCLooperRec`, `MidiCCLooperPlayVol`, etc.
+- `0x6BAC0` = 441,024 and `0xD7580` = 2 × 441,024 = 882,048. At 44.1 kHz, 441,024 is **10.0005 s**. So the region fits **10 s of mono int16** (or 5 s stereo int16, or 5 s of mono float32). Which of these is **not determined** (the unit of `+0x2C` and the sample format were not traced).
+- Consequence if confirmed: `0x29000000` is **not** free RAM for VFX modules and is **not** where delay/reverb keep their state. It would be a dedicated looper memory (probably external, since 860 KB does not fit in the 160 KB of internal RAM).
+- To confirm: trace in the emulator the writes to `0x29000000` while the looper is recording (needs the audio loop and the looper commands, not emulated), or check the looper maximum time on the pedal (the spec says about 10 s?), and confirm that the part is external RAM (PSRAM/SDRAM) on the board.
+
+**Delay (answer to "how does it fit"):** per `gp50-firmware-map.md` the first delay keeps **22,050 samples in fp16 (44,100 bytes), one sample written and one skipped (half rate), about 1 s**, in the leftover of its 0xC400 window. So it fits in the internal RAM by using half-precision floats and half the sample rate, not by having a lot of memory.
+
+## Limits of this measurement
+- State that depends on events (live module change, different BPM, `on=0`, parameters outside 0–100) was not exercised; the high-water applies to the tested path. 1 s proves nothing about long times (slow LFOs, reverb tails).
+- Block 10 has a null main window in the table; only module 0 (engine) was used, as a companion to block 8.
+- Blocks 3 and 9 use the same window 1 (`0x10004800`): they are mutually exclusive in RAM (AMP vs Tone Clone).
+- Window 2 / writes at `0x2800xxxx`: coprocessor region, measured as writes only; the meaning of each range was not deciphered.
+- No interrupts, audio loop, DMA or cache.
+
+## Appendix: full output (`NBLK=300`, block 10 engine in block 8's companion window, 0 errors)
 
 ```text
 == boot (library load) ==
