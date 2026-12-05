@@ -35,6 +35,36 @@ With the real size rule `(n+11)&~7` (the old test used `(n+7)&~7`, which underes
 Each module: `init` and 700 calls to `process` (64 frames) with stereo noise ±0.5 and parameters in sequence: all 50, all 0, all 100, then random values 0–100 every 50 blocks.
 **Result: no module touched more memory than in the 1-block run** (high-water and out-of-window writes identical in the modules with code, except block 8, measured later). Checked by sampling (300 blocks): `process` changes the buffer, and the delay (block 7) writes ~20 KB and wraps around inside the same window, so the circular buffers are allocated entirely in `init`/the window, and do not grow over time. Exception: block 5, module 0, did not change the signal with those parameters (only 52 bytes written).
 
+## Flash layout written by the image (V1.1.0 + VFX, 2026-12-05)
+
+What `gp50tool check "GP-50 V1.1.0 VFX.bin" --sections all` reports, with the end address added. The section sizes are the VFX image's (`0x63` and `0x62` are the patched ones; the original `0x63` is 0xBD38 bytes and `0x62` 0x15C6C0). Flashed on the pedal in full on 2026-12-05.
+
+| Section | Name | Size (bytes) | CRC | Where | Range | Packets |
+|---|---|---|---|---|---|---|
+| `0x63` | dsp | 50,060 (0xC38C) | `a936` | DSP flash from `0x4000` (DSP firmware) | `0x4000`–`0x1038B` | 2,635 |
+| `0x67` | dsp-data | 357,352 (0x573E8) | `ac5e` | DSP flash from `0x14000` (DSP module library) | `0x14000`–`0x6B3E7` | 18,809 |
+| `0x66` | models | 278,500 (0x43FE4) | `515a` | DSP flash from `0x114000` (cab / Tone Clone data) | `0x114000`–`0x157FE3` | 14,658 |
+| `0x62` | app | 1,431,416 (0x15D778) | `135f` | control processor flash from `0x10000` (app) | `0x10000`–`0x16D777` | 75,338 |
+| `0x65` | presets | 184,320 (0x2D000) | `c29d` | control processor flash from `0x190000` (factory presets, app library) | `0x190000`–`0x1BCFFF` | 9,702 |
+
+The first three are in the **DSP's** flash and the last two in the **controller's**: the two flashes are separate (map 5.6).
+
+DSP flash, in address order (up to the end of the user area; the chip's total size is not known here):
+
+| Range | Content |
+|---|---|
+| `0x0000`–`0x3FFF` | not written by the image; content not analysed |
+| `0x4000`–`0x1038B` | `0x63` DSP firmware (limit of the section: 0x10000; the patch adds code after `0xFD38`) |
+| `0x14000`–`0x6B3E7` | `0x67` module library (93 modules; the DSP reads it at boot with `FUN_00005274(0x14000)`) |
+| `0x6B3E8`–`0x113FFF` | no reference found in the firmware (~675 KB); contains **`0x80000`–`0xFFFFF`, the 8 VFX slots** of 64 KB (map 5.6, this file's neighbour `vfx-gp50.md` 5.7) |
+| `0x114000`–`0x157FE3` | `0x66` cabs / Tone Clone |
+| `0x158000`–`0x1CFFFF` | user area: IR index (up to 100 entries of 0x48 bytes) and data (map 5.1) |
+
+Consequences seen on the pedal:
+- The VFX slots lie in the gap between `0x67` and `0x66`. Slots 2–8 did **not** read as erased (see `vfx-gp50.md` 5.7), so the gap is not empty: what it holds is unknown. An update that erases the whole range of a section (the loader's erase around each section is not known) could reach it; whether the full image's `0x67` or `0x66` erased slot 1 is checked in the tests after this flash.
+- The VFX tremolo lives at `0x80000`; the patched DSP boot (`0x65D6`) reads the slots from there.
+- The image does not write the factory loader (`0x0`–`0xFFFF` of the controller flash), the user presets (`0x177000`–`0x18FFFF`, controller) or the global settings.
+
 ## Chip RAM (hardware) and the `0x29000000` region — **to be confirmed**
 **RAM of the chips** (from the OpenGP5 linker scripts `platform/dsp/link.ld`, `platform/nds32/start/app.ld` and `docs/platform/hardware.md`; they describe the **GP-5** platform, **not read from the GP-50 or from its original firmware**; same SoC is an assumption):
 | Chip | Region | Size | Use (in OpenGP5, not in the original firmware) |
