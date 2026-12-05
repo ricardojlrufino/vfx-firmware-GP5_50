@@ -57,8 +57,8 @@ NAMES = gp5tool.NAMES
 MAX_LEN = {0x62: 0x177000 - 0x10000, 0x63: 0x10000, 0x67: 0x573E8, 0x66: 0x43FE4, 0x65: 0x2D000}
 KNOWN = {
     "0e14f2b0293be233db3da8dc3573bf9135dddc575992055570842433dadae836": "Valeton GP-50 V1.1.0 (original)",
-    "888cbd7a162a29e57feb894082f5a88e3539d8460a9185d61b5470ef07ca7677": "GP-50 V1.1.0 + VFX, all sections",
-    "283ecb79f1bee38b805153cc5546d54e712456069d91be1c43b49cefe118b3bd": "GP-50 V1.1.0 + VFX, dsp + app only",
+    "2aa877774e7e31025e90cf96454ffdd8cbabe83b5e6109de2dd4bb1e1f8433e7": "GP-50 V1.1.0 + VFX, all sections",
+    "0b565eaf87a8bd3f44f24b8be12aa9043e749f00df5661e251df21a1c9ea41ce": "GP-50 V1.1.0 + VFX, dsp + app only",
 }
 WHERE = {0x62: "control processor flash from 0x10000 (app)", 0x63: "DSP flash from 0x4000 (DSP firmware)",
          0x67: "DSP flash from 0x14000 (DSP module library)", 0x66: "DSP flash from 0x114000 (cab / Tone Clone data)",

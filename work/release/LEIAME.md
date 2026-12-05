@@ -1,13 +1,13 @@
 # GP-50 V1.1.0 + VFX: imagens para gravação (2026-12-04)
 
-**Nada aqui foi gravado nem testado no pedal.** As duas seções alteradas foram testadas só em emulação: DSP 40/40 em Unicorn, app 54/54 no simulador da toolchain Andes, sobre exatamente os bytes que estão nas imagens. Gravar exige autorização explícita do dono e um caminho de recuperação comprovado (risco R2, `vfx-gp50.md`).
+**Atualizado em 2026-12-05.** O DSP e o app destas imagens foram gravados no GP-50 e um VFX de teste (`VFX Trem`) foi instalado, apareceu na lista e tocou (`docs/specs/vfx-gp50.md` 5.7). As imagens anteriores tinham um bug no DSP (o retorno de `fw_erase` não é confiável) e foram substituídas. Detalhes de emulação: DSP em Unicorn e app 54/54 no simulador da toolchain Andes. Gravar exige autorização explícita do dono e um caminho de recuperação comprovado (risco R2, `vfx-gp50.md`).
 
 ## Arquivos
 
 | Arquivo | Bytes | SHA-256 | Seções |
 |---|---|---|---|
-| `GP-50 V1.1.0 VFX.bin` | 1.421.577 | `888cbd7a162a29e57feb894082f5a88e3539d8460a9185d61b5470ef07ca7677` | todas as 5: `0x63`*, `0x67`, `0x66`, `0x62`*, `0x65` |
-| `GP-50 V1.1.0 VFX (so 0x63+0x62).bin` | 1.018.408 | `283ecb79f1bee38b805153cc5546d54e712456069d91be1c43b49cefe118b3bd` | só `0x63`* e `0x62`* |
+| `GP-50 V1.1.0 VFX.bin` | 1.421.577 | `2aa877774e7e31025e90cf96454ffdd8cbabe83b5e6109de2dd4bb1e1f8433e7` | todas as 5: `0x63`*, `0x67`, `0x66`, `0x62`*, `0x65` |
+| `GP-50 V1.1.0 VFX (so 0x63+0x62).bin` | 1.018.408 | `0b565eaf87a8bd3f44f24b8be12aa9043e749f00df5661e251df21a1c9ea41ce` | só `0x63`* e `0x62`* |
 | original `Valeton GP-50 V1.1.0.bin` | 1.425.393 | `0e14f2b0293be233db3da8dc3573bf9135dddc575992055570842433dadae836` | volta ao firmware de fábrica |
 
 \* alterada. As outras seções são idênticas byte a byte às do original.

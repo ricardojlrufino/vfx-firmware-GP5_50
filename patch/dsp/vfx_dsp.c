@@ -232,12 +232,27 @@ void vfx_cmd(const u8 *p, u32 len)
     } else if (sub == 1u) {                 /* erase one sector: [01][slot][sector] */
         u32 sec = dl > 2u ? a[2] : 0xFFu;
         if (sec >= SLOT_SIZE / SECTOR) d[1] = ST_NO_SLOT;
-        else if (fw_erase(FLASH_DEV, SLOT_BASE + s * SLOT_SIZE + sec * SECTOR) != 0) d[1] = ST_WRITE;
+        else {
+            /* The firmware's own callers ignore the return value of the erase and program routines (on the pedal
+             * the erase returns non-zero although the sector is erased: measured 2026-12-05), so success is judged
+             * by reading the flash back, which is memory-mapped. */
+            u32 a = SLOT_BASE + s * SLOT_SIZE + sec * SECTOR;
+            (void)fw_erase(FLASH_DEV, a);
+            const u32 *w = (const u32 *)a;
+            for (u32 i = 0; i < SECTOR / 4u; i++)
+                if (w[i] != 0xFFFFFFFFu) { d[1] = ST_WRITE; break; }
+        }
     } else if (sub == 2u) {                 /* write: [02][slot][0 0][off u32][data] */
         if (dl < 9u) { d[1] = ST_FORMAT; goto out; }
         u32 off = rd32(a + 4), cnt = dl - 8u;
         if (cnt > CHUNK_MAX || !within(off, cnt, SLOT_SIZE)) d[1] = ST_TOO_LARGE;
-        else if (fw_program(FLASH_DEV, SLOT_BASE + s * SLOT_SIZE + off, a + 8, cnt) != 0) d[1] = ST_WRITE;
+        else {
+            u32 at = SLOT_BASE + s * SLOT_SIZE + off;
+            (void)fw_program(FLASH_DEV, at, a + 8, cnt);       /* return value unreliable, see erase: read back */
+            const u8 *f = (const u8 *)at;
+            for (u32 i = 0; i < cnt; i++)
+                if (f[i] != a[8 + i]) { d[1] = ST_WRITE; break; }
+        }
     } else if (sub == 3u) {                 /* check: [03][slot] -> spec/08 status */
         entry_t e;
         d[1] = (u8)check_slot(s, &e);

@@ -316,7 +316,17 @@ static void reply(vstate_t *s, u32 cmd, u32 alen)
 static void write_reply(vstate_t *s, u32 st, u32 slot)
 {
     wr16(s->out + 12, st); wr16(s->out + 14, slot);
-    reply(s, 0x1000, 4);
+    wr16(s->out + 16, 0); wr16(s->out + 18, 0);
+    reply(s, 0x1000, 8);                             /* 4 bytes (status, slot) + diagnostic, see write_fail */
+}
+
+/* A failed write also says where: phase 1 = erase, 2 = program, 3 = check; dsp = the DSP's status, 0xFF = no answer.
+ * Extra bytes after (status, slot) are ignored by tools that read only the first 4. */
+static void write_fail(vstate_t *s, u32 slot, u32 phase, int dsp)
+{
+    wr16(s->out + 12, ST_WRITE); wr16(s->out + 14, slot);
+    wr16(s->out + 16, phase); wr16(s->out + 18, dsp < 0 ? 0xFFu : (u32)dsp);
+    reply(s, 0x1000, 8);
 }
 
 static void do_write(vstate_t *s, const u8 *a, u32 alen)
@@ -329,17 +339,20 @@ static void do_write(vstate_t *s, const u8 *a, u32 alen)
     u8 *t = s->tx + 4;
     for (u32 sec = 0; sec * SECTOR < clen; sec++) {
         t[0] = 1; t[1] = (u8)(slot - 1u); t[2] = (u8)sec;
-        if (dsp_txn(s, 3) != 0) { write_reply(s, ST_WRITE, slot); return; }
+        int r = dsp_txn(s, 3);
+        if (r != 0) { write_fail(s, slot, 1, r); return; }
     }
     for (u32 o = 0; o < clen; o += CHUNK) {
         u32 n = clen - o < CHUNK ? clen - o : CHUNK;
         t[0] = 2; t[1] = (u8)(slot - 1u); t[2] = t[3] = 0; wr32(t + 4, o);
         copy(t + 8, c + o, n);
-        if (dsp_txn(s, 8u + n) != 0) { write_reply(s, ST_WRITE, slot); return; }
+        int r = dsp_txn(s, 8u + n);
+        if (r != 0) { write_fail(s, slot, 2, r); return; }
     }
     t[0] = 3; t[1] = (u8)(slot - 1u);
     int st = dsp_txn(s, 2);
-    write_reply(s, st < 0 ? ST_WRITE : (u32)st, slot);
+    if (st < 0) write_fail(s, slot, 3, st);
+    else write_reply(s, (u32)st, slot);
 }
 
 static u32 put_text(u8 *o, const u8 *t, u32 max)    /* text and its zero, at most max characters */

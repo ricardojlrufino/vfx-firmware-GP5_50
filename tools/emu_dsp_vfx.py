@@ -21,6 +21,7 @@ HEAP0, HEAP1 = 0x20003AE8, 0x20004AE8
 F_MALLOC, F_ERASE, F_PROG, F_REPLY = 0x4634, 0x7B30, 0x7B6C, 0x8D10
 F_SELECT, F_DISPATCH, F_CALLER = 0x5328, 0x6448, 0x65D0
 SLOT_BASE, SLOT_SIZE = 0x80000, 0x10000
+FLASH_RET = 7             # what the real erase returns on the pedal; the patch must not trust it
 RET = 0x0001FFF0          # unmapped-code stop address (thumb)
 SCRATCH = 0x20006000      # test buffers (above the stack top 0x20005AE8; free in this emulation only)
 
@@ -65,12 +66,12 @@ class Emu:
         elif addr == F_ERASE:
             a = r(1)
             assert r(0) == 0x20001EF4 and a % 0x1000 == 0, hex(a)
-            mu.mem_write(a, b'\xff' * 0x1000); self.ret(0)
+            mu.mem_write(a, b'\xff' * 0x1000); self.ret(FLASH_RET)   # the pedal returns non-zero although it erased (2026-12-05)
         elif addr == F_PROG:
             dev, a, src, n = r(0), r(1), r(2), r(3)
             assert dev == 0x20001EF4
             old = mu.mem_read(a, n); new = mu.mem_read(src, n)
-            mu.mem_write(a, bytes(x & y for x, y in zip(old, new))); self.ret(0)   # NOR: only clears bits
+            mu.mem_write(a, bytes(x & y for x, y in zip(old, new))); self.ret(FLASH_RET)   # NOR: only clears bits
         elif addr == F_REPLY:
             self.replies.append(bytes(mu.mem_read(r(0), r(1)))); self.ret(0)
         elif addr == RET & ~1:
