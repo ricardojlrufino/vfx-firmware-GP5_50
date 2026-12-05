@@ -36,7 +36,7 @@ Feitas por `tools/build_htfw_gp50.py` a partir do original. O formato é o mesmo
 
 ## Como gravar (só com autorização)
 
-`tools/gp50tool.py`, ou `work/remote-bundle/` copiado para a máquina do pedal, com mido instalado:
+`tools/gp50tool.py`, ou `work/remote-bundle/` (gerado por `tools/make_bundle.sh`) copiado para a máquina do pedal, com mido instalado:
 
     python3 -I gp50tool.py status
     python3 -I gp50tool.py check "GP-50 V1.1.0 VFX.bin"

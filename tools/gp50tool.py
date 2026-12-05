@@ -26,7 +26,7 @@ import argparse, hashlib, os, struct, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-for p in (HERE, HERE.parents[1] / "OpenGP5" / "tools"):      # side by side (copied to the pedal's host) or in the tree
+for p in (HERE, HERE / "vendor", HERE.parents[1] / "OpenGP5" / "tools"):   # side by side (bundle), vendored, or in the tree
     if (p / "gp5tool.py").is_file():
         sys.path.insert(0, str(p)); break
 sys.path.insert(0, str(HERE))

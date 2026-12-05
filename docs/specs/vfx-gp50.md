@@ -27,7 +27,7 @@ Out of initial scope: file signing, graphical editor, effects in blocks the GP-5
 | OpenGP5 platform | `../OpenGP5/` | hardware headers (NDS32, DSP M4F), flash map, `htfw.py`, `gp5tool.py` |
 | Original GP-5 firmwares | `../GP-5 Firmware V1.0.3.bin`, `V1.0.6.bin` | direct comparison with the GP-50 |
 | GP-5 recovery logs | `../Recovery/`, `../j7-hardware-report-v2.md` | known risks of the DSP updater |
-| GP-50 pedal | `<pedal-host>`, `~/work/` | device testing (see section 6) |
+| GP-50 pedal | the remote machine (an SSH alias, not recorded here), `~/work/` | device testing (see section 6) |
 
 Remote machine state (queried read-only on 2026-12-03): Ubuntu Server, `lsusb` shows `84ef:018a Valeton GP-50`, `aseqdump -l` shows port `24:0 GP-50 MIDI 1`. There is only `python3`; there is **no** `zig`, `openocd` or ARM toolchain. In `~/work/` there is only `frost-gp5`.
 
@@ -287,7 +287,7 @@ Recommended approach before deciding: **start with the proof of shared hardware*
 
 ## 6. Way of working
 
-- **Two machines.** Analysis, build and emulation run on this computer (`GP-5-50/GP50`, with `../frost-gp5`). The pedal is on the remote machine (x86_64, Linux, already with `frost-gp5` at `~/work/`); use `ssh <pedal-host>` only for device operations. Frost's compilers (Arm GNU, Andes) are not installed there yet: **build here, copy the artifact, run there**, or install with `setup_toolchains.sh` if preferred.
+- **Two machines.** Analysis, build and emulation run on this computer (`GP-5-50/GP50`, with `../frost-gp5`). The pedal is on the remote machine (x86_64, Linux, already with `frost-gp5` at `~/work/`); use the SSH alias of the remote machine only for device operations. Frost's compilers (Arm GNU, Andes) are not installed there yet: **build here, copy the artifact, run there**, or install with `setup_toolchains.sh` if preferred.
 - **`AGENT.md` section 1 rules apply in full:** no flashing without explicit authorization and without first stating what will be overwritten; original and recovery mode before the first write; check original bytes before patching; reports separating verified/unverified.
 - **Read first.** On the remote machine, only read commands (`lsusb`, `aseqdump -l`, queries `0x1003`/`0x1001`) until Phase 5.
 - **Untrusted files:** each extracted image goes into its own empty folder (`work/gp50-v1.1.0/`), scripts stay outside it, and Python that reads that data runs with `-I`.
@@ -321,7 +321,7 @@ GP50/
 
 ## 5.7 First VFX on the pedal (2026-12-05, verified on the GP-50)
 
-Executed on the remote GP-50 (`ssh <pedal-host>`, a VirtualBox VM with the pedal passed through USB). **Result: a VFX tremolo (`VFX Trem`, id `0x7F010001`, MOD block) was installed in slot 1 without reflashing, appears in the pedal's MOD list (11 factory entries → 12) and the owner confirmed it is audible.** What was verified, in order:
+Executed on the remote GP-50 (the SSH alias of the remote machine, a VirtualBox VM with the pedal passed through USB). **Result: a VFX tremolo (`VFX Trem`, id `0x7F010001`, MOD block) was installed in slot 1 without reflashing, appears in the pedal's MOD list (11 factory entries → 12) and the owner confirmed it is audible.** What was verified, in order:
 
 1. **Flash of `0x63` + `0x62`** (full VFX image, `gp50tool flash`, 26 s DSP + 161 s app, "update finished"). The pedal came back as `84ef:018a`, and `vfx-info` answered (before: no answer): protocol 1, ABI 1, target gp50, 8 slots. This proved the patched app runs.
 2. **Update mode and USB IDs.** `11 6F` is acknowledged (`f00b02…`), the pedal restarts and the loader enumerates as **`84ef:018b`** (the normal firmware is `84ef:018a`), with the same MIDI port name `GP-50 MIDI 1`. `gp50tool` only waits 45 s for it and gave up twice: the VM did not receive the new USB device by itself, and the owner had to pass it through (a VirtualBox filter on vendor `84ef` alone would catch both IDs). When the app is hung (see below) `11 6F` gets no acknowledgement but the pedal restarts into update mode anyway. Loader flashing of `0x63` alone took 34 s, `0x62` alone 156 s, both without errors (4–121 repeated packets).
