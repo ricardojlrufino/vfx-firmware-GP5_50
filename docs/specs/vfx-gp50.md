@@ -1,320 +1,320 @@
-# VFX no Valeton GP-50 V1.1.0: necessidade, mapeamento e forma de trabalho
+# VFX on the Valeton GP-50 V1.1.0: need, mapping and way of working
 
-Status: **rascunho inicial** (2026-12-03). Nada foi gravado no pedal. Tudo o que está marcado "verificado" foi feito só em análise do `.bin` no computador.
+Status: **initial draft** (2026-12-03). Nothing was written to the pedal. Everything marked "verified" was done only by analyzing the `.bin` on the computer.
 
-## 1. Necessidade
+## 1. Need
 
-Adicionar suporte **VFX** (efeitos programáveis instalados sem regravar o firmware) ao firmware do GP-50:
+Add **VFX** support (programmable effects installed without reflashing the firmware) to the GP-50 firmware:
 
-- Entrada: `GP50/Valeton GP-50 V1.1.0.bin` (1.425.393 bytes, SHA-256 `0e14f2b0293be233db3da8dc3573bf9135dddc575992055570842433dadae836`).
-- Saída: um firmware modificado, equivalente ao que já existe para GP-150/GP-180 (`GP-150_V1.1.1_vfx_v0.1.0-alpha1.bin`), mais um *target* `gp50` para o `vfx-guitar-plugin-spec`.
-- Critério de pronto (conforme `spec/10-firmware.md` e `spec/07-conformance.md`):
-  1. o firmware carrega containers `.vfx` v5 de slots de armazenamento no boot;
-  2. os comandos SysEx `0x1000`–`0x1003` funcionam com `tools/upload.py`;
-  3. um efeito de exemplo compilado para o target soa igual ao mesmo código rodando no computador (`tools/vfxhost.py`);
-  4. um preset que cita um efeito ausente não trava o pedal (passa o sinal).
+- Input: `GP50/Valeton GP-50 V1.1.0.bin` (1,425,393 bytes, SHA-256 `0e14f2b0293be233db3da8dc3573bf9135dddc575992055570842433dadae836`).
+- Output: a modified firmware, equivalent to the one that already exists for GP-150/GP-180 (`GP-150_V1.1.1_vfx_v0.1.0-alpha1.bin`), plus a `gp50` *target* for `vfx-guitar-plugin-spec`.
+- Definition of done (per `spec/10-firmware.md` and `spec/07-conformance.md`):
+  1. the firmware loads `.vfx` v5 containers from storage slots at boot;
+  2. SysEx commands `0x1000`–`0x1003` work with `tools/upload.py`;
+  3. a sample effect compiled for the target sounds the same as the same code running on the computer (`tools/vfxhost.py`);
+  4. a preset that references a missing effect does not lock up the pedal (it passes the signal).
 
-Fora do escopo inicial: assinatura de arquivos, editor gráfico, efeitos em blocos que o GP-50 não tenha.
+Out of initial scope: file signing, graphical editor, effects in blocks the GP-50 does not have.
 
-## 2. Material disponível
+## 2. Available material
 
-| Item | Onde | Uso |
+| Item | Where | Use |
 |---|---|---|
-| Spec VFX | `../../GP-150_V1.1.1/vfx-guitar-plugin-spec/` (`AGENT.md`, `LESSONS.md`, `spec/01..10`) | contrato; **ler `LESSONS.md` antes de qualquer coisa** |
-| Implementação de referência em firmware fechado | `../../GP-150_V1.1.1/{hostfx,vfx-firmware,gp150-htfw}` | como o patch foi feito no GP-150/GP-180 |
-| Ferramentas GP-5 (`htfw.py`, `gp5tool.py`, `gp5_link.py`) | `../OpenGP5/tools/` | container HTFW, protocolo de flash, SWD/J7 |
-| Firmware alternativo do GP-5, compilado do código-fonte, com toolchains, emulação e sondas (seção 2.1) | `../frost-gp5/` | ferramental principal do projeto |
-| Plataforma OpenGP5 | `../OpenGP5/` | headers de hardware (NDS32, DSP M4F), mapa de flash, `htfw.py`, `gp5tool.py` |
-| Firmwares GP-5 originais | `../GP-5 Firmware V1.0.3.bin`, `V1.0.6.bin` | comparação direta com o GP-50 |
-| Logs de recuperação GP-5 | `../Recovery/`, `../j7-hardware-report-v2.md` | riscos conhecidos do updater do DSP |
-| Pedal GP-50 | `<pedal-host>`, `~/work/` | teste em dispositivo (ver seção 6) |
+| VFX spec | `../../GP-150_V1.1.1/vfx-guitar-plugin-spec/` (`AGENT.md`, `LESSONS.md`, `spec/01..10`) | contract; **read `LESSONS.md` before anything else** |
+| Reference implementation in closed firmware | `../../GP-150_V1.1.1/{hostfx,vfx-firmware,gp150-htfw}` | how the patch was made on the GP-150/GP-180 |
+| GP-5 tools (`htfw.py`, `gp5tool.py`, `gp5_link.py`) | `../OpenGP5/tools/` | HTFW container, flash protocol, SWD/J7 |
+| Alternative GP-5 firmware, built from source, with toolchains, emulation and probes (section 2.1) | `../frost-gp5/` | main tooling of the project |
+| OpenGP5 platform | `../OpenGP5/` | hardware headers (NDS32, DSP M4F), flash map, `htfw.py`, `gp5tool.py` |
+| Original GP-5 firmwares | `../GP-5 Firmware V1.0.3.bin`, `V1.0.6.bin` | direct comparison with the GP-50 |
+| GP-5 recovery logs | `../Recovery/`, `../j7-hardware-report-v2.md` | known risks of the DSP updater |
+| GP-50 pedal | `<pedal-host>`, `~/work/` | device testing (see section 6) |
 
-Estado da máquina remota (consultado só em leitura em 2026-12-03): Ubuntu Server, `lsusb` mostra `84ef:018a Valeton GP-50`, `aseqdump -l` mostra a porta `24:0 GP-50 MIDI 1`. Só há `python3`; **não há** `zig`, `openocd` nem toolchain ARM. Em `~/work/` existe apenas `frost-gp5`.
+Remote machine state (queried read-only on 2026-12-03): Ubuntu Server, `lsusb` shows `84ef:018a Valeton GP-50`, `aseqdump -l` shows port `24:0 GP-50 MIDI 1`. There is only `python3`; there is **no** `zig`, `openocd` or ARM toolchain. In `~/work/` there is only `frost-gp5`.
 
-## 2.1 Ferramental que o `frost-gp5` já oferece
+## 2.1 Tooling that `frost-gp5` already offers
 
-`../frost-gp5/` (e a cópia em `~/work/frost-gp5` na máquina remota) é um firmware **alternativo para o GP-5 compilado a partir do código-fonte**, sobre a plataforma OpenGP5 fixada em `dependencies.lock.json`. Ele não faz patch no binário original: monta uma árvore (`tools/prepare_gp5.py --stage`), compila o DSP e o controlador e empacota um HTFW (`tools/build_gp5.sh`). Isso muda o plano, porque já existe quase tudo que a Fase 3 e a Fase 4 pediam.
+`../frost-gp5/` (and the copy at `~/work/frost-gp5` on the remote machine) is an **alternative GP-5 firmware built from source**, on top of the OpenGP5 platform pinned in `dependencies.lock.json`. It does not patch the original binary: it assembles a tree (`tools/prepare_gp5.py --stage`), builds the DSP and the controller and packages an HTFW (`tools/build_gp5.sh`). This changes the plan, because almost everything Phase 3 and Phase 4 asked for already exists.
 
-| Necessidade do VFX | O que o frost-gp5 já tem |
+| VFX need | What frost-gp5 already has |
 |---|---|
-| Compilador do efeito no DSP | Arm GNU 14.2.Rel1 (Cortex-M4F), baixado e verificado por SHA-256 (`fetch_pinned_toolchains.py`, `setup_toolchains.sh`) |
-| Compilador do controlador | Andes NDS32 v3s (executável Linux 32 bits, precisa de `libc6-i386`) |
-| Biblioteca de efeitos e cadeia | `engine/` (`chain.c`, `effect.c`, `bundle_library.c`, `preset.c`), `effects/` (66 efeitos e amps) |
-| Link DSP ↔ controlador | `firmware/protocol/*_wire.h`, `firmware/dsp/link_tx/rx`, `ir_link.h` |
-| Presets, bancos, armazenamento | `preset_store.h`, `preset_bank.h`, `frost_store.py`, `factory_store.h` |
-| Instalação | `web/flasher/` (WebMIDI, `gp5flash.js`), mais `gp5tool.py` do OpenGP5 |
-| Testes em computador | `tests/*_host.c` (cerca de 160 arquivos), `cmake`, `unittest`, `check_repository.py` |
-| Emulação ARM | `emulate_gp5_startup.py` e `emulate_gp5_service.py` (Unicorn), com a ressalva dos próprios autores: não é um modelo do pedal, MMIO é RAM zerada |
-| Sondas somente leitura no pedal | `probe_gp5_startup.py`, `flash_hash.py` (hash da flash do DSP, nunca escreve), `*_meter.py` (carga, pilha, tempo, DSP usage) |
-| Orçamento e custo | `library_cost.py`, `load_budget.h`, `check_budget.py` (OpenGP5), `dsp_usage.c` |
-| Conferência de layout | `audit_gp5_layout.py` (compara ELF do DSP com o esperado, "layout gate, não teste de boot") |
-| Documentação | `docs/Build effect.MD`, `Build Firmware.md`, `Midi Command.md` |
+| DSP effect compiler | Arm GNU 14.2.Rel1 (Cortex-M4F), downloaded and verified by SHA-256 (`fetch_pinned_toolchains.py`, `setup_toolchains.sh`) |
+| Controller compiler | Andes NDS32 v3s (32-bit Linux executable, needs `libc6-i386`) |
+| Effect library and chain | `engine/` (`chain.c`, `effect.c`, `bundle_library.c`, `preset.c`), `effects/` (66 effects and amps) |
+| DSP ↔ controller link | `firmware/protocol/*_wire.h`, `firmware/dsp/link_tx/rx`, `ir_link.h` |
+| Presets, banks, storage | `preset_store.h`, `preset_bank.h`, `frost_store.py`, `factory_store.h` |
+| Installation | `web/flasher/` (WebMIDI, `gp5flash.js`), plus OpenGP5's `gp5tool.py` |
+| Computer tests | `tests/*_host.c` (about 160 files), `cmake`, `unittest`, `check_repository.py` |
+| ARM emulation | `emulate_gp5_startup.py` and `emulate_gp5_service.py` (Unicorn), with the authors' own caveat: it is not a model of the pedal, MMIO is zeroed RAM |
+| Read-only probes on the pedal | `probe_gp5_startup.py`, `flash_hash.py` (DSP flash hash, never writes), `*_meter.py` (load, stack, timing, DSP usage) |
+| Budget and cost | `library_cost.py`, `load_budget.h`, `check_budget.py` (OpenGP5), `dsp_usage.c` |
+| Layout checking | `audit_gp5_layout.py` (compares the DSP ELF with the expected one, "layout gate, not a boot test") |
+| Documentation | `docs/Build effect.MD`, `Build Firmware.md`, `Midi Command.md` |
 
-**O que o frost-gp5 não tem (verificado por busca):** nenhuma menção a GP-50, e nenhum tratamento de LZO. Ele foi todo escrito para o GP-5 (placa `GP-5_MB_V01_241115`, mapa de pinos, tela). O fato de o GP-50 ter as mesmas seções e destinos de flash do GP-5 (seção 3.2) sugere hardware parecido, mas **isso ainda não foi provado**: a placa, a tela, os pinos e o DSP do GP-50 podem diferir, e o Frost mexe direto no hardware.
+**What frost-gp5 does not have (verified by searching):** no mention of GP-50, and no LZO handling. It was all written for the GP-5 (`GP-5_MB_V01_241115` board, pin map, screen). The fact that the GP-50 has the same sections and flash destinations as the GP-5 (section 3.2) suggests similar hardware, but **this has not been proven**: the GP-50 board, screen, pins and DSP may differ, and Frost touches the hardware directly.
 
-## 3. O que já foi mapeado no `.bin` do GP-50 (verificado)
+## 3. What has already been mapped in the GP-50 `.bin` (verified)
 
-### 3.1 Container HTFW, com payload comprimido
+### 3.1 HTFW container, with compressed payload
 
-O formato é o HTFW do GP-5 (`OpenGP5/tools/htfw.py`), com uma diferença importante:
+The format is the GP-5 HTFW (`OpenGP5/tools/htfw.py`), with one important difference:
 
-| Campo | GP-5 V1.0.6 | GP-50 V1.1.0 |
+| Field | GP-5 V1.0.6 | GP-50 V1.1.0 |
 |---|---|---|
-| produto (`0x0C`) | `GP-5` | `GP-50` |
-| versão (`0x1C`) | `56 01 00 06` | `56 01 01 00` |
-| flag de compressão (`0x21`) | 0 | **1 (LZO)** |
-| nº de seções (`0x22`) | 5 | 5 |
-| base do payload | `0x88` | `0x88` |
+| product (`0x0C`) | `GP-5` | `GP-50` |
+| version (`0x1C`) | `56 01 00 06` | `56 01 01 00` |
+| compression flag (`0x21`) | 0 | **1 (LZO)** |
+| number of sections (`0x22`) | 5 | 5 |
+| payload base | `0x88` | `0x88` |
 
-Com compressão, o payload (a partir de `0x88`) é: `u32` tamanho descomprimido (`0x002307C4`) + **um único fluxo LZO1X**. O `htfw.py` atual recusa esse caso (`compressed images are unsupported`) e o `info` mostra CRCs "BAD" porque calcula sobre dados comprimidos.
+With compression, the payload (from `0x88`) is: `u32` uncompressed size (`0x002307C4`) + **a single LZO1X stream**. The current `htfw.py` rejects this case (`compressed images are unsupported`) and `info` shows CRCs as "BAD" because it computes them over compressed data.
 
-**Verificado:** com um decodificador LZO1X escrito para isto, o fluxo expande para exatamente 2.295.748 bytes (= `0x2307C4`), consome o arquivo até o último byte, e os **5 CRCs por seção batem** (CRC-16/MODBUS, byte-trocado, calculado sobre o dado descomprimido; mesma conclusão do GP-150 V1.1.1).
+**Verified:** with an LZO1X decoder written for this, the stream expands to exactly 2,295,748 bytes (= `0x2307C4`), consumes the file to the last byte, and the **5 per-section CRCs match** (CRC-16/MODBUS, byte-swapped, computed over the uncompressed data; same conclusion as GP-150 V1.1.1).
 
-CRC e tamanho de cada seção valem para o dado descomprimido, então o repack precisará **recomprimir** (ver risco R1).
+The CRC and size of each section apply to the uncompressed data, so repacking will need **recompression** (see risk R1).
 
-### 3.2 Seções
+### 3.2 Sections
 
-| Idx | Tipo | Destino | Tamanho (descomp.) | Conteúdo (por analogia com GP-5) |
+| Idx | Type | Destination | Size (uncomp.) | Contents (by analogy with GP-5) |
 |---|---|---|---|---|
-| 0 | `0x63` | `0x00200000` | 0xBD38 (48.440) | DSP firmware (Cortex-M4F; começa com `FF…` + `V110`) |
-| 1 | `0x67` | `0x00240000` | 0x573E8 (357.352) | dados do DSP (modelos/tabelas) |
-| 2 | `0x66` | `0x00280000` | 0x43FE4 (278.500) | modelos do DSP |
-| 3 | `0x62` | `0x00000000` | 0x15C6C0 (1.427.136) | **app do processador de controle** |
-| 4 | `0x65` | `0x00190000` | 0x2D000 (184.320) | presets de fábrica |
+| 0 | `0x63` | `0x00200000` | 0xBD38 (48,440) | DSP firmware (Cortex-M4F; starts with `FF…` + `V110`) |
+| 1 | `0x67` | `0x00240000` | 0x573E8 (357,352) | DSP data (models/tables) |
+| 2 | `0x66` | `0x00280000` | 0x43FE4 (278,500) | DSP models |
+| 3 | `0x62` | `0x00000000` | 0x15C6C0 (1,427,136) | **control processor app** |
+| 4 | `0x65` | `0x00190000` | 0x2D000 (184,320) | factory presets |
 
-Comparação com GP-5 V1.0.6: mesmas 5 seções, mesmos tipos e **mesmos destinos**, só os tamanhos mudam (app: 1,24 MB no GP-5 contra 1,43 MB no GP-50). Isso indica plataforma de hardware quase idêntica.
+Comparison with GP-5 V1.0.6: same 5 sections, same types and **same destinations**, only the sizes change (app: 1.24 MB on the GP-5 versus 1.43 MB on the GP-50). This indicates an almost identical hardware platform.
 
-### 3.3 App (seção `0x62`)
+### 3.3 App (section `0x62`)
 
-- Começa com `48 00 0E 92 48 00 0D 1C …`: tabela de vetores de saltos `0x48……`, o mesmo padrão que o loader do GP-5 exige (NDS32, BP1048). **Arquitetura NDS32, não ARM Thumb como no GP-150.** Isto é a diferença mais importante em relação ao trabalho já feito.
-- Há strings de MIDI (`MidiCCTap`, `MidiCCBpmSet`, `MidiWinGlobalCallback.c`…), de USB/BLE (`GP-50 Audio`, `GP-50 MIDI`, `GP-50 BLE`), e nomes de blocos (`Delay`, `Chorus`, `ReverbStep`).
+- It starts with `48 00 0E 92 48 00 0D 1C …`: jump vector table `0x48……`, the same pattern the GP-5 loader requires (NDS32, BP1048). **NDS32 architecture, not ARM Thumb as in the GP-150.** This is the most important difference from the work already done.
+- There are MIDI strings (`MidiCCTap`, `MidiCCBpmSet`, `MidiWinGlobalCallback.c`…), USB/BLE strings (`GP-50 Audio`, `GP-50 MIDI`, `GP-50 BLE`), and block names (`Delay`, `Chorus`, `ReverbStep`).
 
-### 3.4 Ainda não verificado
+### 3.4 Not yet verified
 
-Tudo que precisa de desmontagem ou de dispositivo: endereços de listas de efeitos, ponto de boot para carregar, memória livre, protocolo SysEx do GP-50, se o loader do GP-50 aceita imagem comprimida de volta, geometria de armazenamento de usuário.
+Everything that needs disassembly or a device: effect list addresses, boot point to load at, free memory, GP-50 SysEx protocol, whether the GP-50 loader accepts a compressed image back, user storage geometry.
 
-## 4. Diferenças em relação ao que já funciona (GP-150) e riscos
+## 4. Differences from what already works (GP-150) and risks
 
-| Tema | GP-150/GP-180 | GP-5 | GP-50 (hipótese a provar) |
+| Topic | GP-150/GP-180 | GP-5 | GP-50 (hypothesis to prove) |
 |---|---|---|---|
-| CPU de controle | ARM Thumb-2 + VFP | NDS32 (BP1048) + DSP Cortex-M4F separado | igual ao GP-5 |
-| Onde roda o efeito | CPU única | DSP e CPU de controle com *audio link* | decidir (ver 5.2) |
-| Taxa de áudio | 48 kHz | **44,1 kHz** | medir |
-| Imagem `.bin` | HTFW (V1.1.1 também comprimida, esquema não identificado) | HTFW não comprimido | HTFW **LZO**, resolvido |
-| Memória | grande | DSP: 19.712 B de variáveis + 122.880 B de buffers (orçamento do OpenGP5) | medir no firmware original |
+| Control CPU | ARM Thumb-2 + VFP | NDS32 (BP1048) + separate Cortex-M4F DSP | same as GP-5 |
+| Where the effect runs | single CPU | DSP and control CPU with *audio link* | decide (see 5.2) |
+| Audio rate | 48 kHz | **44.1 kHz** | measure |
+| `.bin` image | HTFW (V1.1.1 also compressed, scheme not identified) | uncompressed HTFW | **LZO** HTFW, solved |
+| Memory | large | DSP: 19,712 B of variables + 122,880 B of buffers (OpenGP5 budget) | measure on the original firmware |
 
-Riscos principais (todos tratados como bloqueantes até haver mitigação):
+Main risks (all treated as blocking until mitigated):
 
-- **R1 — Recompressão:** **resolvido (2026-12-04):** `lzo1x_1_compress` da liblzo2 recomprime o payload do original **byte a byte igual** ao arquivo da Valeton (`tools/build_htfw_gp50.py --selftest`). Texto original do risco: o bootloader pode esperar um fluxo LZO com propriedades específicas (tamanho de janela, fim de bloco). Mitigação: primeiro um *round-trip* (descomprimir, recomprimir sem mudar nada, comparar tamanho e comportamento do loader no Suite/`gp5tool`); alternativa: header com flag 0 (sem compressão) se o loader aceitar, o que o GP-5 faz.
-- **R2 — Updater do DSP trava:** falha conhecida em pelo menos uma unidade GP-5 (erase da seção `0x63` sem resposta; ver `../j7-hardware-report-v2.md` e `OpenGP5/docs/platform/dsp-updater-fault.md`). **Só gravar com plano de recuperação (J7/SWD) comprovado.** Preferir gravar só a seção `0x62` quando o patch não tocar o DSP.
-- **R3 — Loader de fábrica `0x0–0xFFFF` não é regravável por USB**, o que ajuda: o modo de atualização sobrevive a um app ruim.
-- **R4 — Endereços do GP-150/GP-5 não valem aqui.** Reverificar bytes originais antes de qualquer patch (`AGENT.md`, regra 3).
-- **R5 — Armazenamento do usuário:** no GP-5 a área `0x13F000–0x189FFF` é do firmware instalado e `0x171000+` guarda presets do usuário. Escolher slots VFX sem apagar presets (lição "Changing a storage geometry may erase the user's data").
-- **R6 — Porta MIDI exclusiva** no Linux pode travar quem abre (lição do GP-150): abrir só com o app do Suite fechado.
+- **R1 — Recompression:** **solved (2026-12-04):** liblzo2's `lzo1x_1_compress` recompresses the original payload **byte-for-byte identical** to the Valeton file (`tools/build_htfw_gp50.py --selftest`). Original risk text: the bootloader may expect an LZO stream with specific properties (window size, block end). Mitigation: first a *round-trip* (decompress, recompress without changing anything, compare size and loader behavior in the Suite/`gp5tool`); alternative: header with flag 0 (no compression) if the loader accepts it, which the GP-5 does.
+- **R2 — DSP updater locks up:** known failure in at least one GP-5 unit (erase of section `0x63` with no response; see `../j7-hardware-report-v2.md` and `OpenGP5/docs/platform/dsp-updater-fault.md`). **Only flash with a proven recovery plan (J7/SWD).** Prefer flashing only section `0x62` when the patch does not touch the DSP.
+- **R3 — Factory loader `0x0–0xFFFF` is not reflashable over USB**, which helps: update mode survives a bad app.
+- **R4 — GP-150/GP-5 addresses do not apply here.** Re-verify original bytes before any patch (`AGENT.md`, rule 3).
+- **R5 — User storage:** on the GP-5 the `0x13F000–0x189FFF` area belongs to the installed firmware and `0x171000+` holds user presets. Choose VFX slots without erasing presets (lesson "Changing a storage geometry may erase the user's data").
+- **R6 — Exclusive MIDI port** on Linux can lock up whoever opens it (GP-150 lesson): open only with the Suite app closed.
 
-## 5. Plano de trabalho
+## 5. Work plan
 
-Segue a ordem de `AGENT.md` seção 3. Cada fase tem um artefato e um critério de saída.
+Follows the order of `AGENT.md` section 3. Each phase has an artifact and an exit criterion.
 
-### Fase 0 — Preparação e segurança
-1. Ler `LESSONS.md` e registrar quais lições se aplicam ao GP-50 (primeiro item do relatório).
-2. Backup: guardar o `.bin` original (hash SHA-256 no relatório) e **ler a flash do pedal** pela via que o `gp5_link.py flash-read` oferece, se o GP-50 responder igual. Confirmar o modo de atualização (qual combinação de botões) e se o Suite oficial consegue regravar o `.bin` original.
-3. Decidir o plano de recuperação: SWD/J7 existe no GP-50? Mesma placa que o GP-5?
+### Phase 0 — Preparation and safety
+1. Read `LESSONS.md` and record which lessons apply to the GP-50 (first item of the report).
+2. Backup: keep the original `.bin` (SHA-256 hash in the report) and **read the pedal's flash** through whatever `gp5_link.py flash-read` offers, if the GP-50 responds the same way. Confirm update mode (which button combination) and whether the official Suite can reflash the original `.bin`.
+3. Decide the recovery plan: does SWD/J7 exist on the GP-50? Same board as the GP-5?
 
-**Saída:** documento de recuperação testado (só leitura/gravação do original).
+**Output:** tested recovery document (read/write of the original only).
 
-### Fase 0b — Prova de hardware comum com o GP-5 (somente leitura)
-1. Copiar para a máquina remota as ferramentas necessárias e rodar contra o GP-50: `gp5tool.py status`, `flash_hash.py`/`probe_gp5_startup.py` (leitura), para ver se o GP-50 responde ao mesmo protocolo de atualização e de sondagem.
-2. Comparar a placa do GP-50 com a do GP-5 (fotos, ID da flash JEDEC `85 60 15`, DSP, tela). Procurar J7/SWD.
-3. Confirmar se o loader do GP-50 aceita HTFW **sem compressão** (flag 0), como o do GP-5. Só lendo o Suite/loader; teste real só com autorização.
+### Phase 0b — Proof of shared hardware with the GP-5 (read-only)
+1. Copy the necessary tools to the remote machine and run them against the GP-50: `gp5tool.py status`, `flash_hash.py`/`probe_gp5_startup.py` (read), to see whether the GP-50 responds to the same update and probe protocols.
+2. Compare the GP-50 board with the GP-5 (photos, JEDEC flash ID `85 60 15`, DSP, screen). Look for J7/SWD.
+3. Confirm whether the GP-50 loader accepts HTFW **without compression** (flag 0), like the GP-5's. Only reading the Suite/loader; a real test only with authorization.
 
-**Saída:** tabela "GP-5 x GP-50": igual, diferente, desconhecido. Define a trilha.
+**Output:** "GP-5 x GP-50" table: same, different, unknown. Defines the track.
 
-### Fase 1 — Ferramenta de imagem
-1. Estender/derivar o `htfw.py` do OpenGP5 (o mesmo que o frost-gp5 usa) para GP-50: `unpack` com LZO (decodificador já funcional em `tools/lzo1x_decode.py`). Na Trilha A, `pack` pode gravar com flag 0 (sem compressão) se a Fase 0b provar que o loader aceita; senão falta o compressor e o teste R1.
-2. Testes: *round-trip* byte a byte do payload descomprimido; CRCs; `info` sem "BAD".
+### Phase 1 — Image tool
+1. Extend/derive OpenGP5's `htfw.py` (the same one frost-gp5 uses) for the GP-50: `unpack` with LZO (decoder already working in `tools/lzo1x_decode.py`). On Track A, `pack` can write with flag 0 (no compression) if Phase 0b proves the loader accepts it; otherwise the compressor and the R1 test are missing.
+2. Tests: byte-for-byte *round-trip* of the uncompressed payload; CRCs; `info` without "BAD".
 
-**Saída:** `tools/htfw_gp50.py` + testes; imagem repack idêntica em conteúdo ao original.
+**Output:** `tools/htfw_gp50.py` + tests; repacked image identical in content to the original.
 
-### Fase 2 — Análise do firmware (desmontagem NDS32)
-1. Carregar a seção `0x62` no Ghidra/radare2 como NDS32 (base `0x00000000`, conferindo com os destinos do loader). Reaproveitar `OpenGP5/platform/nds32` como referência de registradores e *linker*.
-2. Localizar e documentar, para cada requisito de `spec/10-firmware.md`:
-   - listas de efeitos por bloco e **todos** os leitores (tela, carga de preset, protocolo MIDI/USB);
-   - o ponto de boot após carregar a biblioteca e antes do primeiro preset;
-   - armazenamento gravável pelo usuário legível nesse ponto;
-   - memória por bloco, provada livre (emulador, depois *canary* no dispositivo);
-   - como os presets referenciam efeitos (por identificador ou posição);
-   - onde fica o processamento real: CPU de controle, DSP (seções `0x63/0x66/0x67`) ou ambos.
-3. Medir a taxa de áudio.
+### Phase 2 — Firmware analysis (NDS32 disassembly)
+1. Load section `0x62` into Ghidra/radare2 as NDS32 (base `0x00000000`, checking against the loader destinations). Reuse `OpenGP5/platform/nds32` as a reference for registers and *linker*.
+2. Locate and document, for each requirement of `spec/10-firmware.md`:
+   - effect lists per block and **all** readers (screen, preset load, MIDI/USB protocol);
+   - the boot point after loading the library and before the first preset;
+   - user-writable storage readable at that point;
+   - memory per block, proven free (emulator, then *canary* on the device);
+   - how presets reference effects (by identifier or position);
+   - where the real processing runs: control CPU, DSP (sections `0x63/0x66/0x67`) or both.
+3. Measure the audio rate.
 
-**Saída:** `docs/specs/gp50-firmware-map.md` com endereços, evidência (análise/emulador/dispositivo) e o que não foi provado.
+**Output:** `docs/specs/gp50-firmware-map.md` with addresses, evidence (analysis/emulator/device) and what was not proven.
 
-### Fase 3 — Target `gp50`
-1. Perfil `target.json` (`spec/09`): `cpu` (Arm GNU do frost-gp5 ou Zig para o DSP; NDS32 só se o efeito for ao controlador), `audio.rate`, `blocks` e memória, `reserved`, `container.max_bytes`, `midi.port = "GP-50"`.
-2. Adaptador, *runtime* e *packer* (`record(job)`).
-3. Compilar os exemplos do spec e comparar o áudio emulado com `tools/vfxhost.py`.
+### Phase 3 — `gp50` target
+1. `target.json` profile (`spec/09`): `cpu` (frost-gp5's Arm GNU or Zig for the DSP; NDS32 only if the effect goes to the controller), `audio.rate`, `blocks` and memory, `reserved`, `container.max_bytes`, `midi.port = "GP-50"`.
+2. Adapter, *runtime* and *packer* (`record(job)`).
+3. Build the spec samples and compare the emulated audio with `tools/vfxhost.py`.
 
-**Saída:** pasta de target no repositório do spec; exemplos construídos.
+**Output:** target folder in the spec repository; samples built.
 
-### Fase 4 — Boot loader e comandos (só em emulador)
-1. Patch do loader (`spec/10`, seção *Loading*): validar container (magic, versão, tamanhos, target, ABI, CRC sobre a cópia), ignorar identificador já existente, anexar às listas, trocar a lista em uma única escrita.
-2. Comandos `0x1000`–`0x1003` com o framing SysEx do `spec/08`, testados contra `tools/transport.py`; implementados ao lado do protocolo próprio do GP-50 (mapear primeiro esse protocolo na Fase 2).
-3. Testar containers inválidos, preset com efeito ausente, coerência de cache ao executar código copiado.
+### Phase 4 — Boot loader and commands (emulator only)
+1. Loader patch (`spec/10`, section *Loading*): validate the container (magic, version, sizes, target, ABI, CRC over the copy), ignore an already existing identifier, append to the lists, swap the list in a single write.
+2. Commands `0x1000`–`0x1003` with the `spec/08` SysEx framing, tested against `tools/transport.py`; implemented alongside the GP-50's own protocol (map that protocol first in Phase 2).
+3. Test invalid containers, a preset with a missing effect, cache coherence when executing copied code.
 
-**Saída:** firmware patcheado passando em emulador, incluindo casos ruins.
+**Output:** patched firmware passing in the emulator, including bad cases.
 
-### Fase 5 — Dispositivo (somente com autorização explícita do dono)
-1. Somente leitura: `0x1003`, `0x1001`.
-2. Uma escrita em um slot vazio escolhido pelo dono; depois reinício e conferência.
-3. Rodar a lista de firmware de `spec/07` e registrar a prova por bloco no perfil (`device`, `emulator` ou `build`).
+### Phase 5 — Device (only with the owner's explicit authorization)
+1. Read-only: `0x1003`, `0x1001`.
+2. One write to an empty slot chosen by the owner; then reboot and check.
+3. Run the `spec/07` firmware list and record the per-block proof in the profile (`device`, `emulator` or `build`).
 
-**Saída:** relatório separando o verificado em computador, em emulador, em dispositivo, e o não verificado.
+**Output:** report separating what was verified on the computer, in the emulator, on the device, and what was not verified.
 
-### Fase 6 — Lições
-Registrar em `LESSONS.md` (modelo da seção 6 do `AGENT.md`) cada hipótese errada, diferença emulador/dispositivo e achado novo (ex.: HTFW com LZO no GP-50). Sem endereços como regra geral, sem caminhos da máquina. Mostrar ao dono antes de qualquer publicação.
+### Phase 6 — Lessons
+Record in `LESSONS.md` (template in `AGENT.md` section 6) every wrong hypothesis, emulator/device difference and new finding (e.g. HTFW with LZO on the GP-50). No addresses as a general rule, no machine paths. Show the owner before any publication.
 
-## 5.1 Estado do ambiente (2026-12-03)
+## 5.1 Environment state (2026-12-03)
 
-- `../frost-work/` criado fora dos repositórios: plataforma OpenGP5 no commit fixado `ce8417c` e toolchains Arm GNU 14.2 e Andes NDS32 v3s, ambos com SHA-256 verificado (log em `../frost-work/setup.log`).
-- Verificado: `nds32le-elf-objdump -D -b binary -m nds32` desmonta a seção `0x62` descomprimida do GP-50 com instruções NDS32 coerentes (`ret5 $lp`, `movi`, `addi10.sp`). Isso confirma que o app é NDS32.
-- As seções extraídas ficam por enquanto no scratchpad da sessão; precisam ir para `work/gp50-v1.1.0/` (a gerar com `tools/lzo1x_decode.py`).
-- Não rodado ainda: a linha de base de testes do frost-gp5 (`unittest`, `cmake`).
+- `../frost-work/` created outside the repositories: OpenGP5 platform at pinned commit `ce8417c` and Arm GNU 14.2 and Andes NDS32 v3s toolchains, both with verified SHA-256 (log in `../frost-work/setup.log`).
+- Verified: `nds32le-elf-objdump -D -b binary -m nds32` disassembles the decompressed GP-50 section `0x62` with coherent NDS32 instructions (`ret5 $lp`, `movi`, `addi10.sp`). This confirms the app is NDS32.
+- The extracted sections are for now in the session scratchpad; they need to go to `work/gp50-v1.1.0/` (to be generated with `tools/lzo1x_decode.py`).
+- Not yet run: the frost-gp5 test baseline (`unittest`, `cmake`).
 
-## 5.1b Resultado da Fase 0b, sonda 1 (2026-12-03, somente leitura)
+## 5.1b Result of Phase 0b, probe 1 (2026-12-03, read-only)
 
-Executada no GP-50 remoto com firmware original, sem instalar nada lá. Foi gerado o frame de `gp5tool.py status` (consulta de estado, payload `12 30`) com `gp5_proto.build_sysex` e enviado com `amidi` (`hw:2,0,0`, porta `GP-50 MIDI 1`), com timeout.
+Executed on the remote GP-50 with original firmware, without installing anything there. The `gp5tool.py status` frame (state query, payload `12 30`) was generated with `gp5_proto.build_sysex` and sent with `amidi` (`hw:2,0,0`, port `GP-50 MIDI 1`), with a timeout.
 
 | | Bytes |
 |---|---|
-| enviado | `F0 05 09 00 01 00 00 00 02 01 02 03 00 F7` |
-| recebido | `F0 0D 05 00 01 00 00 00 04 01 01 03 00 00 01 00 00 F7` |
-| decodificado | classe 1, índice 0, comprimento 4, payload `11 30 01 00`, CRC-8 válido |
+| sent | `F0 05 09 00 01 00 00 00 02 01 02 03 00 F7` |
+| received | `F0 0D 05 00 01 00 00 00 04 01 01 03 00 00 01 00 00 F7` |
+| decoded | class 1, index 0, length 4, payload `11 30 01 00`, valid CRC-8 |
 
-Conclusões:
-- **O GP-50 responde ao mesmo framing SysEx (nibbles, CRC-8 poly 0x07) e à mesma consulta `12 30` → `11 30` do GP-5.** Pelas regras do `gp5tool`, `payload[3] = 0` significa firmware original em execução (não modo de atualização).
-- Isto prova só o framing e uma consulta de estado. **Não prova** que os comandos de atualização (`11 60`, `11 61`, `11 6E`, `11 6F`) nem os de leitura de flash funcionem igual. O significado dos bytes `01 00` do payload é desconhecido.
-- Cuidado: o `gp5tool` seleciona a porta pelo nome contendo `GP-5`, e `GP-50 MIDI 1` também contém. **Ele aceitaria o GP-50 sem avisar**; qualquer `flash` precisa de verificação adicional de modelo antes de ser usado.
+Conclusions:
+- **The GP-50 responds to the same SysEx framing (nibbles, CRC-8 poly 0x07) and the same `12 30` → `11 30` query as the GP-5.** Per the `gp5tool` rules, `payload[3] = 0` means original firmware running (not update mode).
+- This proves only the framing and one state query. It does **not prove** that the update commands (`11 60`, `11 61`, `11 6E`, `11 6F`) or the flash read commands work the same way. The meaning of the `01 00` bytes in the payload is unknown.
+- Careful: `gp5tool` selects the port by name containing `GP-5`, and `GP-50 MIDI 1` also contains it. **It would accept the GP-50 without warning**; any `flash` needs an additional model check before use.
 
-**Sonda 2 (mesmo dia): comandos do firmware aberto.** Foram enviados `7E 00` (versão do DSP) e `7E 05` (leitura de 16 bytes da flash em `0x10000`), comandos do `platform/nds32/proto.c` que o `gp5_link.py` documenta como somente leitura. **Nenhum teve resposta em 3 s.** O pedal continuou respondendo à consulta `12 30` logo depois (mesma resposta `11 30 01 00`). Conclusão: o firmware original do GP-50 ignora esses comandos, como o do GP-5 deveria; eles só existem em firmware modificado. **Não é possível fazer backup da flash por esta via com o firmware original.**
+**Probe 2 (same day): open firmware commands.** `7E 00` (DSP version) and `7E 05` (read 16 bytes of flash at `0x10000`) were sent, commands from `platform/nds32/proto.c` that `gp5_link.py` documents as read-only. **Neither answered within 3 s.** The pedal kept answering the `12 30` query right after (same `11 30 01 00` response). Conclusion: the original GP-50 firmware ignores those commands, as the GP-5's should; they only exist in modified firmware. **It is not possible to back up the flash this way with the original firmware.**
 
-Consequência para o plano: o backup da Fase 0 precisa vir de outro caminho (SWD/J7, ou instalar antes um firmware com a ponte de leitura, o que já é gravar). Até haver um, a "volta" garantida é o `.bin` oficial no Suite e o loader de fábrica `0x0–0xFFFF`, ambos ainda não testados no GP-50.
+Consequence for the plan: the Phase 0 backup must come from another path (SWD/J7, or first installing firmware with the read bridge, which is already writing). Until there is one, the guaranteed "way back" is the official `.bin` in the Suite and the factory loader `0x0–0xFFFF`, both still untested on the GP-50.
 
-Ainda não feito na Fase 0b: placa/JEDEC/J7, e se o loader aceita HTFW sem compressão.
+Not yet done in Phase 0b: board/JEDEC/J7, and whether the loader accepts uncompressed HTFW.
 
-## 5.1c Fase 2: estado (2026-12-03)
+## 5.1c Phase 2: state (2026-12-03)
 
-Primeira passada concluída; detalhes em [`gp50-firmware-map.md`](gp50-firmware-map.md). Resumo:
-- Base do app resolvida: endereço da CPU = `0x10000` + offset do arquivo (ao contrário do GP-150).
-- Blocos do GP-50: NR, PRE, DST, AMP, CAB, EQ, MOD, DLY, RVB. O wah está dentro de PRE; CAB não tem equivalente no VFX v5.
-- A biblioteca de efeitos de guitarra (nomes, categorias, parâmetros e faixas) é **dado** na seção `0x65` (flash `0x190000`), junto com 55 presets de fábrica.
-- **Resolvido depois (detalhes no mapa, seções 4.2, 4.3 e 5):** a biblioteca está em flash `0x1A0000`, lida por um getter único (`FUN_0001966a`) e carregada no boot por `FUN_000196d8(0x1a0000)` (`0x4C02A`); são 93 efeitos; os presets guardam o **id `u32`**; o app manda ao DSP o **índice** (posição) e uma flag, não o id.
-- **DSP (parcial, mapa 5.1):** o DSP guarda, em `0x67`, uma biblioteca de 93 módulos com a **mesma estrutura de blocos** da do app, ligados para `0x10000000`; isso sugere que um módulo VFX novo possa ser carregado sem patch no código do DSP, mas o carregador ainda não foi encontrado. ~~Há 80 KB de flash apagada para registros do app (`0x1A4000`).~~ (corrigido em 5.1f)
-- **Aberto e bloqueante:** o carregador do DSP e seus limites. O DSP original não tem algoritmo para um índice VFX e um valor errado pode travá-lo; falta analisar `0x63`/`0x67` e decidir entre patch do DSP e processamento na CPU de controle (seção 5.2). Também falta provar que nenhum outro código lê `0x190000`/`0x1A0000`. Um id ausente hoje seleciona o primeiro efeito do bloco, o que o spec não aceita (precisa de patch).
+First pass complete; details in [`gp50-firmware-map.md`](gp50-firmware-map.md). Summary:
+- App base solved: CPU address = `0x10000` + file offset (unlike the GP-150).
+- GP-50 blocks: NR, PRE, DST, AMP, CAB, EQ, MOD, DLY, RVB. The wah is inside PRE; CAB has no equivalent in VFX v5.
+- The guitar effect library (names, categories, parameters and ranges) is **data** in section `0x65` (flash `0x190000`), along with 55 factory presets.
+- **Resolved later (details in the map, sections 4.2, 4.3 and 5):** the library is in flash `0x1A0000`, read by a single getter (`FUN_0001966a`) and loaded at boot by `FUN_000196d8(0x1a0000)` (`0x4C02A`); there are 93 effects; the presets store the **`u32` id**; the app sends the DSP the **index** (position) and a flag, not the id.
+- **DSP (partial, map 5.1):** the DSP keeps, in `0x67`, a library of 93 modules with the **same block structure** as the app's, linked to `0x10000000`; this suggests a new VFX module could be loaded without patching the DSP code, but the loader has not been found yet. ~~There are 80 KB of erased flash for app records (`0x1A4000`).~~ (corrected in 5.1f)
+- **Open and blocking:** the DSP loader and its limits. The original DSP has no algorithm for a VFX index and a wrong value can lock it up; `0x63`/`0x67` still need analysis and a decision between a DSP patch and processing on the control CPU (section 5.2). It also remains to prove that no other code reads `0x190000`/`0x1A0000`. A missing id today selects the first effect in the block, which the spec does not accept (it needs a patch).
 
 ## 5.1d Ghidra (2026-12-03)
 
-- Instalado em `/media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/` (nome da pasta como o usuário escreveu). O Ghidra 12.2 **já traz** o módulo NDS32 (`NDS32:LE:32:default`, com instruções de 16 bits); o plugin comunitário `kagaimiq/ghidra-nds32` é incompleto e foi descartado.
-- O Ghidra 12.2 exige **JDK 25**. Foi instalado um Temurin 25.0.5.1 (SHA-256 verificado) em `.../Gindra/jdk-25/`, configurado em `support/launch.properties` (`JAVA_HOME_OVERRIDE`). O Java do sistema não foi alterado.
-- Projeto: `work/ghidra-proj`, programa `sec_62.bin`, carregado com `BinaryLoader`, base `0x10000`, linguagem NDS32 LE. Análise automática: 6.130 funções, 251.250 instruções, 8.755 símbolos; vetor de reset em `0x10000` = `j 0x11d24`. Há avisos de decompilação ("improperly aligned", "unable to resolve constructor") em alguns endereços, o que indica dados desmontados como código ou instruções ainda não suportadas pelo módulo; tratar cada decompilação com cautela.
-- Scripts de análise em `tools/ghidra/` (rodar com `analyzeHeadless … -process sec_62.bin -noanalysis -scriptPath tools/ghidra -postScript X.java`).
+- Installed at `/media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/` (folder name as the user wrote it). Ghidra 12.2 **already ships** the NDS32 module (`NDS32:LE:32:default`, with 16-bit instructions); the community plugin `kagaimiq/ghidra-nds32` is incomplete and was discarded.
+- Ghidra 12.2 requires **JDK 25**. A Temurin 25.0.5.1 (SHA-256 verified) was installed at `.../Gindra/jdk-25/`, configured in `support/launch.properties` (`JAVA_HOME_OVERRIDE`). The system Java was not changed.
+- Project: `work/ghidra-proj`, program `sec_62.bin`, loaded with `BinaryLoader`, base `0x10000`, NDS32 LE language. Automatic analysis: 6,130 functions, 251,250 instructions, 8,755 symbols; reset vector at `0x10000` = `j 0x11d24`. There are decompilation warnings ("improperly aligned", "unable to resolve constructor") at some addresses, indicating data disassembled as code or instructions not yet supported by the module; treat each decompilation with caution.
+- Analysis scripts in `tools/ghidra/` (run with `analyzeHeadless … -process sec_62.bin -noanalysis -scriptPath tools/ghidra -postScript X.java`).
 
-## 5.1e Carregador do DSP (2026-12-03, só análise)
+## 5.1e DSP loader (2026-12-03, analysis only)
 
-Detalhes no mapa, seção 5.2. Resumo:
-- O DSP lê a sua biblioteca de módulos (flash do DSP `0x14000`, seção `0x67`) **uma vez no boot** e monta listas no heap. **Não há limite fixo de módulos por bloco.**
-- Cada bloco tem uma **janela fixa** de código em `0x10000000`–`0x1001F3FF` (e, em alguns, de dados em `0x2800xxxx`). O módulo é ligado para o endereço da janela; a cópia **não confere o tamanho**. Capacidades medidas (ex.: DST 4 KB, MOD 8 KB, DLY 49 KB, AMP 11 KB).
-- Formato do módulo decifrado (offset/tamanho do código e dos dados, entradas `init` e `process`); `process` roda em blocos de 64 amostras.
-- Índice fora da lista → módulo 0, nos dois processadores (o "passa o sinal" exige patch).
-- A seção `0x66` está na flash do DSP em `0x114000`; o DSP tem rotina própria de gravar a área do usuário em `0x158000`.
+Details in the map, section 5.2. Summary:
+- The DSP reads its module library (DSP flash `0x14000`, section `0x67`) **once at boot** and builds lists in the heap. **There is no fixed limit on modules per block.**
+- Each block has a **fixed window** of code at `0x10000000`–`0x1001F3FF` (and, in some, of data at `0x2800xxxx`). The module is linked to the window address; the copy **does not check the size**. Measured capacities (e.g. DST 4 KB, MOD 8 KB, DLY 49 KB, AMP 11 KB).
+- Module format deciphered (code and data offset/size, `init` and `process` entries); `process` runs in blocks of 64 samples.
+- Index outside the list → module 0, on both processors (the "pass the signal" needs a patch).
+- Section `0x66` is in DSP flash at `0x114000`; the DSP has its own routine to write the user area at `0x158000`.
 
-- **ABI decifrado (mapa 5.3):** `init(params, &batida_ms)` e `process(buf estéreo float de 64 quadros, 64, params, …, &ligado, &batida_ms)`, chamado mesmo desligado (cauda pelo módulo). Estado na sobra da janela. 44,1 kHz pelas constantes (não medido). O coprocessador em `0x28000000` fica de fora: um módulo VFX é só código M4F. O DSP já tem apagar/programar flash rodando em RAM e comandos de slot com ids conferidos.
+- **ABI deciphered (map 5.3):** `init(params, &beat_ms)` and `process(64-frame stereo float buf, 64, params, …, &on, &beat_ms)`, called even when off (tail handled by the module). State in the leftover of the window. 44.1 kHz from the constants (not measured). The coprocessor at `0x28000000` is left out: a VFX module is M4F code only. The DSP already has flash erase/program running in RAM and slot commands with checked ids.
 
-**Consequência para a decisão "onde o efeito roda":** um módulo VFX no formato do DSP usa o caminho de cópia e chamada que já existe, mas instalar sem regravar firmware exige um patch no DSP que monte as listas a partir de slots VFX (a lista vem da flash e é lida uma vez). As alternativas são isso ou processar na CPU de controle. Antes de decidir: ABI de `process`, rotinas de gravação da flash do DSP e regiões de memória (`0x28004000`, `0x29000000`).
+**Consequence for the "where the effect runs" decision:** a VFX module in the DSP format uses the copy and call path that already exists, but installing it without reflashing firmware requires a DSP patch that builds the lists from VFX slots (the list comes from flash and is read once). The alternatives are that or processing on the control CPU. Before deciding: `process` ABI, DSP flash write routines and memory regions (`0x28004000`, `0x29000000`).
 
-## 5.1f Leitores da flash e protocolo do PC (2026-12-03, só análise)
+## 5.1f Flash readers and PC protocol (2026-12-03, analysis only)
 
-Detalhes no mapa, seções 4.4 e 5b.
-- **Correção:** a área "80 KB apagados" não é contínua. `0x1B0000` (tabela) e `0x1B8000`–`0x1BCFFF` (dados) estão em uso, e a leitura de presets de fábrica alcança `0x1A8FFF` (protegida pela assinatura `A5 5A`). Trechos sem leitor: `0x1A9000`–`0x1AFFFF` (28 KB) e `0x1B0200`–`0x1B7FFF` (31,5 KB). Ainda falta o *canary* no pedal.
-- **Nada no app grava `0x190000`–`0x1BCFFF`**; os presets do usuário ficam em `0x177000`–`0x18FFFF` (100 slots de 0x400).
-- **Protocolo do PC:** quadros `F0` + nibbles + `F7`, pacotes com CRC-8 juntados até 0x2000 bytes; `12 xx` = consultas, `11 xx` = escritas, por tabelas de handlers. Há dois enlaces (USB e, provavelmente, BLE). Cinco códigos `11 xx` caem no handler "comando inválido". `11 6F` salta para o carregador: **não enviar**.
-- **VFX ao lado:** quadros VFX (`F0 7F …`) se distinguem pelo segundo byte; o gancho é a entrada USB (`FUN_000438f0`), com buffer próprio para o container. O limite de 0x40 bytes na montagem do quadro USB precisa ser contornado.
+Details in the map, sections 4.4 and 5b.
+- **Correction:** the "80 KB erased" area is not contiguous. `0x1B0000` (table) and `0x1B8000`–`0x1BCFFF` (data) are in use, and the factory preset read reaches `0x1A8FFF` (protected by the `A5 5A` signature). Stretches with no reader: `0x1A9000`–`0x1AFFFF` (28 KB) and `0x1B0200`–`0x1B7FFF` (31.5 KB). The *canary* on the pedal is still missing.
+- **Nothing in the app writes `0x190000`–`0x1BCFFF`**; user presets are at `0x177000`–`0x18FFFF` (100 slots of 0x400).
+- **PC protocol:** frames `F0` + nibbles + `F7`, packets with CRC-8 joined up to 0x2000 bytes; `12 xx` = queries, `11 xx` = writes, through handler tables. There are two links (USB and, probably, BLE). Five `11 xx` codes fall into the "invalid command" handler. `11 6F` jumps to the loader: **do not send**.
+- **VFX alongside:** VFX frames (`F0 7F …`) are distinguished by the second byte; the hook is the USB entry (`FUN_000438f0`), with its own buffer for the container. The 0x40-byte limit when assembling the USB frame must be worked around.
 
-## 5.1g Efeito ausente, espaço de código e onde guardar os slots (2026-12-03, só análise)
+## 5.1g Missing effect, code space and where to store the slots (2026-12-03, analysis only)
 
-Detalhes no mapa, seções 4.5 e 4.6.
-- **O id de um efeito desconhecido sobrevive a carregar e salvar o preset** (o salvamento grava o buffer como está; o id só é regravado quando o usuário troca o efeito). Desenho do "passa o sinal": um registro "ausente" no fim de cada lista VFX e um patch de 2 bytes em `FUN_00019782` (`0x197A6`: `84 C0` → `9F B9`, devolve `contagem − 1` em vez de 0), mais um módulo "ausente" (`process` vazio) na mesma posição no DSP.
-- **Código novo no app:** sem área livre dentro da seção `0x62`; dá para anexar ≈ 38 KB depois de `0x16C6C0` (a cópia de `.data` usa tamanho fixo), ou usar `0x1A9000`–`0x1AFFFF` dentro de `0x65`. O getter da biblioteca não precisa de patch: tabelas e registros em RAM são alcançados por offset `u32` relativo a `0x1A0000`.
-- **Decisão pendente: onde ficam os slots.** App e DSP têm flashes separadas e montam as listas cada um no seu boot; a posição (índice) tem de ser igual nos dois. Opções:
-  - **S1. Slots na flash do app**; no boot o app valida, monta as listas e **envia o código de cada módulo ao DSP** por um comando novo do link, na ordem da lista. Ordem igual por construção; gravação de slot pelas rotinas do app (já usadas para presets). Custo: o DSP precisa guardar os módulos em RAM (32 KB + janelas; `0x29000000` tem uso desconhecido) ou gravá-los na própria flash.
-  - **S2. Slots na flash do DSP** (≈ 675 KB sem referência depois de `0x6B3E8`, não provado livre); o DSP valida e anexa no boot; o app **pergunta ao DSP** a lista aceita (id, bloco, nome, parâmetros) e monta a sua igual (lição "Data only one processor can read needs a question to that processor"). O `0x1000` passa do app ao DSP, que grava com as rotinas em RAM que já tem. Custo: dois comandos novos no link e o app esperar o DSP no boot.
-  - S3. Cópia nos dois lados: frágil (um lado pode aceitar o que o outro recusa).
-- **Decisão do dono (2026-12-03): S2**, slots na flash do DSP; o app pergunta ao DSP a lista aceita.
+Details in the map, sections 4.5 and 4.6.
+- **The id of an unknown effect survives loading and saving the preset** (saving writes the buffer as it is; the id is only rewritten when the user changes the effect). Design of "pass the signal": a "missing" record at the end of each VFX list and a 2-byte patch in `FUN_00019782` (`0x197A6`: `84 C0` → `9F B9`, returns `count − 1` instead of 0), plus a "missing" module (empty `process`) in the same position in the DSP.
+- **New code in the app:** no free area inside section `0x62`; ≈ 38 KB can be appended after `0x16C6C0` (the `.data` copy uses a fixed size), or use `0x1A9000`–`0x1AFFFF` inside `0x65`. The library getter needs no patch: tables and records in RAM are reached by a `u32` offset relative to `0x1A0000`.
+- **Pending decision: where the slots go.** App and DSP have separate flashes and each builds its lists at its own boot; the position (index) must be the same on both. Options:
+  - **S1. Slots in the app flash**; at boot the app validates, builds the lists and **sends each module's code to the DSP** through a new link command, in list order. Same order by construction; slot writing through the app routines (already used for presets). Cost: the DSP must keep the modules in RAM (32 KB + windows; `0x29000000` has unknown use) or write them to its own flash.
+  - **S2. Slots in the DSP flash** (≈ 675 KB with no reference after `0x6B3E8`, not proven free); the DSP validates and appends at boot; the app **asks the DSP** for the accepted list (id, block, name, parameters) and builds its own equal list (lesson "Data only one processor can read needs a question to that processor"). `0x1000` goes from the app to the DSP, which writes with the RAM routines it already has. Cost: two new link commands and the app waiting for the DSP at boot.
+  - S3. Copy on both sides: fragile (one side may accept what the other rejects).
+- **Owner's decision (2026-12-03): S2**, slots in the DSP flash; the app asks the DSP for the accepted list.
 
-**Arquitetura S2 (mapa 4.7 e 5.4; só análise):**
-1. **DSP, no boot:** depois de `FUN_00005274(0x14000)`, ler os slots VFX da própria flash, validar (container v5, alvo, ABI, bloco, CRC sobre a cópia, tamanho ≤ janela do bloco, entradas dentro do código), ordenar por id, pular id repetido, e trocar o vetor de cada bloco por fábrica + VFX + "ausente" (heap: ≈ 3,5 KB livres).
-2. **DSP, comandos novos no link:** "lista VFX" (índice → bloco, id, nome, parâmetros com mín./máx./passo/padrão; resposta ≤ 0x1FC bytes) e "gravar/apagar slot" em partes, com as rotinas de flash em RAM que o DSP já tem.
-3. **App, no boot:** gancho em `0x46C6E` (antes do preset inicial, na tarefa que já pergunta ao DSP as listas de IR e Tone Clone): perguntar a lista VFX, montar registros no formato da biblioteca em RAM, reapontar o cabeçalho e as contagens; patch de 2 bytes em `FUN_00019782` (efeito ausente).
-4. **App, protocolo do PC:** desviar quadros `F0 7F` na entrada USB para os comandos `0x1000`–`0x1003`; o `0x1000` repassa ao DSP em partes (como o envio de IR, `FUN_00019a4e`); `0x1001`/`0x1003` respondem a partir da lista em RAM ou perguntando ao DSP.
-5. **Espaço de código:** app ≈ 38 KB depois de `0x16C6C0`; DSP ≈ 17 KB depois de `0xFD38` (limite de 64 KB da seção ainda não confirmado no GP-50). Ambos exigem refazer o HTFW e gravar as seções `0x62` e `0x63` (risco R2 do atualizador do DSP).
+**S2 architecture (map 4.7 and 5.4; analysis only):**
+1. **DSP, at boot:** after `FUN_00005274(0x14000)`, read the VFX slots from its own flash, validate (v5 container, target, ABI, block, CRC over the copy, size ≤ block window, entries inside the code), sort by id, skip repeated ids, and swap each block's vector for factory + VFX + "missing" (heap: ≈ 3.5 KB free).
+2. **DSP, new link commands:** "VFX list" (index → block, id, name, parameters with min./max./step/default; response ≤ 0x1FC bytes) and "write/erase slot" in parts, with the flash routines in RAM that the DSP already has.
+3. **App, at boot:** hook at `0x46C6E` (before the initial preset, in the task that already asks the DSP for the IR and Tone Clone lists): ask for the VFX list, build records in the library format in RAM, repoint the header and counts; 2-byte patch in `FUN_00019782` (missing effect).
+4. **App, PC protocol:** branch `F0 7F` frames at the USB entry to commands `0x1000`–`0x1003`; `0x1000` forwards to the DSP in parts (like the IR send, `FUN_00019a4e`); `0x1001`/`0x1003` reply from the RAM list or by asking the DSP.
+5. **Code space:** app ≈ 38 KB after `0x16C6C0`; DSP ≈ 17 KB after `0xFD38` (the section's 64 KB limit not yet confirmed on the GP-50). Both require redoing the HTFW and flashing sections `0x62` and `0x63` (risk R2 of the DSP updater).
 
-**Pontos de patch do S2 (mapa 5.5, 2026-12-04; só análise, bytes originais conferidos):** o DSP ganha o comando `0x3000` preenchendo o slot vazio do grupo 3 do despachante (DSP flash `0x949C`, 4 bytes), e o gancho de boot é o `bl 0x5274` em `0x65D6`. O app não precisa de desvio no receptor: a resposta fica em `gp-0xD30` depois da espera síncrona, e o código novo confere o comando e repete a consulta se outro quadro chegou antes. O módulo "ausente" do DSP é um único cabeçalho com código de tamanho 0 e entradas num `bx lr`. Proposta de slots: 8 × 64 KB em DSP flash `0x80000`–`0xFFFFF`. ~~Com o byte "válido" gravado por último.~~ Cada slot guarda o contêiner v5 como chegou, e o CRC faz o papel de "válido" (mapa 5.6).
+**S2 patch points (map 5.5, 2026-12-04; analysis only, original bytes checked):** the DSP gains command `0x3000` by filling the empty slot of dispatcher group 3 (DSP flash `0x949C`, 4 bytes), and the boot hook is the `bl 0x5274` at `0x65D6`. The app does not need a branch in the receiver: the response stays at `gp-0xD30` after the synchronous wait, and the new code checks the command and repeats the query if another frame arrived first. The DSP "missing" module is a single header with size-0 code and entries at a `bx lr`. Slot proposal: 8 × 64 KB in DSP flash `0x80000`–`0xFFFFF`. ~~With the "valid" byte written last.~~ Each slot stores the v5 container as it arrived, and the CRC plays the role of "valid" (map 5.6).
 
-**Patch do DSP escrito e emulado (mapa 5.7, 2026-12-04):** `patch/dsp/vfx_dsp.c` (1.557 bytes), aplicado por `tools/patch_dsp63.py`. Em Unicorn, rodando o código original do carregador, da seleção e do despachante, as 38 verificações passam: listas ampliadas, ordenação e duplicatas, "ausente" passa o sinal, comando `0x3000` (lista, apagar, gravar, validar, ler) e novo boot. **Nunca rodou no pedal.** O CRC é conferido na flash, de onde o módulo é copiado a cada seleção, porque falta RAM no DSP para uma cópia; o `spec/10` foi ajustado para deixar esse lugar ao firmware (2026-12-04, a pedido do dono).
+**DSP patch written and emulated (map 5.7, 2026-12-04):** `patch/dsp/vfx_dsp.c` (1,557 bytes), applied by `tools/patch_dsp63.py`. In Unicorn, running the original loader, selection and dispatcher code, all 38 checks pass: expanded lists, sorting and duplicates, "missing" passes the signal, command `0x3000` (list, erase, write, validate, read) and new boot. **Never ran on the pedal.** The CRC is checked on flash, from where the module is copied on every selection, because the DSP lacks RAM for a copy; `spec/10` was adjusted to leave that place to the firmware (2026-12-04, at the owner's request).
 
-**Patch do app escrito e simulado (mapa 4.8 e 4.9, 2026-12-04):** `patch/app/vfx_app.c` (4.152 bytes, NDS32), aplicado por `tools/patch_app62.py` com quatro ganchos: boot `0x46C6E`, efeito ausente `0x197A6`, entrada USB `0x4C0A6` e respostas do DSP `0x46B76`. No simulador da toolchain Andes, rodando o código original da biblioteca, do getter, da busca de id e do montador USB, as 54 verificações passam: listas no boot (com recusas e quadro intrometido), e os comandos `0x1003`, `0x1001` e `0x1000` de ponta a ponta, com um PC falso e um DSP falso. **Nunca rodou no pedal.** Riscos abertos: tempo de gravação contra o tempo-limite da ferramenta, memória livre para a mensagem inteira, e a concorrência real entre as tarefas.
+**App patch written and simulated (map 4.8 and 4.9, 2026-12-04):** `patch/app/vfx_app.c` (4,152 bytes, NDS32), applied by `tools/patch_app62.py` with four hooks: boot `0x46C6E`, missing effect `0x197A6`, USB entry `0x4C0A6` and DSP responses `0x46B76`. In the Andes toolchain simulator, running the original library, getter, id lookup and USB assembler code, all 54 checks pass: lists at boot (with rejections and an intruding frame), and commands `0x1003`, `0x1001` and `0x1000` end to end, with a fake PC and a fake DSP. **Never ran on the pedal.** Open risks: write duration against the tool's timeout, free memory for the whole message, and the real concurrency between tasks.
 
-**Imagens prontas para gravação (2026-12-04, nunca gravadas):** `work/release/` tem a imagem completa (as 5 seções, com `0x63` e `0x62` trocadas) e uma só com `0x63`+`0x62`, as duas feitas por `tools/build_htfw_gp50.py`, com hashes, o que cada uma sobrescreve e o que falta verificar em `work/release/LEIAME.md`. As seções nelas são exatamente as testadas (DSP 40/40, app 54/54). Gravador: `tools/gp50tool.py` (o `gp5tool.flash()` do OpenGP5 com imagens GP-50, sem `11 6F` sem `--allow-loader-jump`, com log; 11/11 contra o pedal falso do OpenGP5 `936bf9f`, só portas `GP-50`: o OpenGP5 1.0, commit `7026746`, passou a ignorar o GP-50 no `gp5tool`; o processo de flash dele não mudou); pacote para a máquina do pedal em `work/remote-bundle/`. Gravação suspensa pelo dono até a próxima sessão.
+**Images ready for flashing (2026-12-04, never flashed):** `work/release/` has the full image (all 5 sections, with `0x63` and `0x62` replaced) and one with only `0x63`+`0x62`, both made by `tools/build_htfw_gp50.py`, with hashes, what each one overwrites and what still needs checking in `work/release/LEIAME.md`. The sections in them are exactly the ones tested (DSP 40/40, app 54/54). Flasher: `tools/gp50tool.py` (OpenGP5's `gp5tool.flash()` with GP-50 images, no `11 6F` without `--allow-loader-jump`, with logging; 11/11 against OpenGP5's fake pedal `936bf9f`, `GP-50` ports only: OpenGP5 1.0, commit `7026746`, started ignoring the GP-50 in `gp5tool`; its flash process did not change); package for the pedal machine in `work/remote-bundle/`. Flashing suspended by the owner until the next session.
 
-## 5.2 Decisão em aberto: duas trilhas
+## 5.2 Open decision: two tracks
 
-A pergunta inicial (onde o efeito roda) agora depende de uma anterior: **o VFX entra por patch no firmware original do GP-50 ou dentro de uma versão do Frost para o GP-50?**
+The initial question (where the effect runs) now depends on an earlier one: **does VFX go in through a patch to the original GP-50 firmware or inside a Frost version for the GP-50?**
 
-| | Trilha A: patch do `.bin` original | Trilha B: Frost no GP-50 + VFX |
+| | Track A: patch the original `.bin` | Track B: Frost on the GP-50 + VFX |
 |---|---|---|
-| Ponto de partida | `Valeton GP-50 V1.1.0.bin` descomprimido | código-fonte do `frost-gp5` |
-| Ferramental | falta quase tudo (desmontagem NDS32, emulação do app original) | já existe (seção 2.1) |
-| Risco principal | engenharia reversa grande (listas de efeitos, todos os leitores, boot) e recompressão LZO | descobrir se o hardware do GP-50 aceita o código do GP-5 (pinos, tela, DSP) |
-| O que o usuário ganha | mantém o firmware e os efeitos da Valeton | troca o firmware inteiro, perde os efeitos e presets da Valeton |
-| Encaixe com o spec VFX | é o caso de "firmware fechado" que o `AGENT.md` descreve | o VFX vira uma camada no `engine/` do Frost; o loader é código-fonte, não patch |
+| Starting point | decompressed `Valeton GP-50 V1.1.0.bin` | `frost-gp5` source code |
+| Tooling | almost everything missing (NDS32 disassembly, emulation of the original app) | already exists (section 2.1) |
+| Main risk | large reverse engineering (effect lists, all readers, boot) and LZO recompression | find out whether the GP-50 hardware accepts the GP-5 code (pins, screen, DSP) |
+| What the user gains | keeps the Valeton firmware and effects | replaces the whole firmware, loses the Valeton effects and presets |
+| Fit with the VFX spec | it is the "closed firmware" case described by `AGENT.md` | VFX becomes a layer in Frost's `engine/`; the loader is source code, not a patch |
 
-O objetivo que você pediu (adicionar VFX ao `.bin` do GP-50) é a Trilha A. Mesmo nela, o frost-gp5 serve como **referência executável do hardware**: o mesmo SoC/DSP, o mapa de flash, o protocolo de atualização, o formato HTFW e a forma de chamar código no DSP e no controlador já estão resolvidos e testados lá.
+The goal you asked for (add VFX to the GP-50 `.bin`) is Track A. Even on it, frost-gp5 serves as an **executable reference for the hardware**: the same SoC/DSP, flash map, update protocol, HTFW format and way of calling code on the DSP and the controller are already solved and tested there.
 
-**Decisão (2026-12-03): Trilha A.** O Frost fica como referência de hardware e fonte de ferramentas, não como base do firmware.
+**Decision (2026-12-03): Track A.** Frost remains a hardware reference and source of tools, not the firmware base.
 
-Abordagem recomendada antes da decisão: **começar pela prova de hardware comum** (Fase 0b abaixo), que serve às duas trilhas, e decidir depois. Se o GP-50 aceitar o Frost sem alterações de hardware, a Trilha B entrega VFX bem mais rápido; a Trilha A continua sendo a que preserva o firmware original.
+Recommended approach before deciding: **start with the proof of shared hardware** (Phase 0b below), which serves both tracks, and decide afterwards. If the GP-50 accepts Frost without hardware changes, Track B delivers VFX much faster; Track A remains the one that preserves the original firmware.
 
-**Onde o efeito roda** (vale nas duas): o DSP é Cortex-M4F (como no GP-150, compatível com Arm GNU ou Zig `thumb-freestanding-eabihf`) e a CPU de controle é NDS32 com atraso de 3 blocos (≈ 4,4 ms) no *audio link*. Decidir após medir a folga de memória e de ciclos do DSP do GP-50 (`library_cost.py`, `dsp_usage.c`, `*_meter.py` medem isso no Frost).
+**Where the effect runs** (applies to both): the DSP is Cortex-M4F (as on the GP-150, compatible with Arm GNU or Zig `thumb-freestanding-eabihf`) and the control CPU is NDS32 with a 3-block delay (≈ 4.4 ms) on the *audio link*. Decide after measuring the GP-50 DSP's memory and cycle headroom (`library_cost.py`, `dsp_usage.c`, `*_meter.py` measure this on Frost).
 
-## 6. Forma de trabalho
+## 6. Way of working
 
-- **Duas máquinas.** Análise, build e emulação rodam neste computador (`GP-5-50/GP50`, com `../frost-gp5`). O pedal está na máquina remota (x86_64, Linux, já com `frost-gp5` em `~/work/`); usar `ssh <pedal-host>` só para operações com o dispositivo. Os compiladores do frost-gp5 (Arm GNU, Andes) ainda não estão instalados lá: **compilar aqui, copiar o artefato, rodar lá**, ou instalar com `setup_toolchains.sh` se preferir.
-- **Regras de `AGENT.md` seção 1 valem integralmente:** nenhuma gravação sem autorização explícita e sem dizer antes o que será sobrescrito; original e modo de recuperação antes da primeira escrita; conferir bytes originais antes de patch; relatórios separando verificado/não verificado.
-- **Leitura primeiro.** Na máquina remota, apenas comandos de leitura (`lsusb`, `aseqdump -l`, consultas `0x1003`/`0x1001`) até a Fase 5.
-- **Arquivos não confiáveis:** cada imagem extraída vai para uma pasta própria e vazia (`work/gp50-v1.1.0/`), scripts ficam fora dela, e Python que lê esses dados roda com `-I`.
-- **Layout proposto da pasta:**
+- **Two machines.** Analysis, build and emulation run on this computer (`GP-5-50/GP50`, with `../frost-gp5`). The pedal is on the remote machine (x86_64, Linux, already with `frost-gp5` at `~/work/`); use `ssh <pedal-host>` only for device operations. Frost's compilers (Arm GNU, Andes) are not installed there yet: **build here, copy the artifact, run there**, or install with `setup_toolchains.sh` if preferred.
+- **`AGENT.md` section 1 rules apply in full:** no flashing without explicit authorization and without first stating what will be overwritten; original and recovery mode before the first write; check original bytes before patching; reports separating verified/unverified.
+- **Read first.** On the remote machine, only read commands (`lsusb`, `aseqdump -l`, queries `0x1003`/`0x1001`) until Phase 5.
+- **Untrusted files:** each extracted image goes into its own empty folder (`work/gp50-v1.1.0/`), scripts stay outside it, and Python that reads that data runs with `-I`.
+- **Proposed folder layout:**
 
 ```
 GP50/
-  Valeton GP-50 V1.1.0.bin      original, intocado (registrar SHA-256)
-  docs/specs/                   este documento, mapa do firmware, relatório de provas
-  tools/                        htfw_gp50.py, decodificador/compressor LZO, scripts de análise
-  work/gp50-v1.1.0/             seções extraídas (sec_62.bin etc.), nunca editar o original
+  Valeton GP-50 V1.1.0.bin      original, untouched (record SHA-256)
+  docs/specs/                   this document, firmware map, proof report
+  tools/                        htfw_gp50.py, LZO decoder/compressor, analysis scripts
+  work/gp50-v1.1.0/             extracted sections (sec_62.bin etc.), never edit the original
   target/gp50/                  target.json, adapter, runtime, packer
-  dist/                         imagens patcheadas, com versão e hash
+  dist/                         patched images, with version and hash
 ```
 
-- **Um passo por vez, um dado por vez** (lição "A short test, or one that changes two things, lies"): cada flash de teste muda uma coisa e confirma que a imagem tem a versão nova.
-- **Registro contínuo** das conclusões novas em `LESSONS.md` durante o trabalho, não no fim.
+- **One step at a time, one datum at a time** (lesson "A short test, or one that changes two things, lies"): each test flash changes one thing and confirms the image has the new version.
+- **Continuous record** of new conclusions in `LESSONS.md` during the work, not at the end.
 
-## 7. Próximas ações imediatas
+## 7. Immediate next actions
 
-1. ~~Confirmar a trilha~~ Trilha A decidida.
-2. Fase 0b: com autorização, rodar `gp5tool.py status` e uma sonda de leitura no GP-50 remoto, para saber se o protocolo do GP-5 vale.
-3. Ambiente do frost-gp5 em `../frost-work/` (plataforma OpenGP5 fixada e toolchains Arm/Andes, log em `../frost-work/setup.log`); depois rodar a linha de base. Preparar o ambiente do frost-gp5 aqui (`fetch_platform.py`, `fetch_pinned_toolchains.py`, `setup_toolchains.sh`) e rodar `unittest` para ter a linha de base.
-4. Fase 1: ferramenta de imagem GP-50 sobre o `htfw.py`, com teste de *round-trip*.
+1. ~~Confirm the track~~ Track A decided.
+2. Phase 0b: with authorization, run `gp5tool.py status` and a read probe on the remote GP-50, to find out whether the GP-5 protocol applies.
+3. frost-gp5 environment in `../frost-work/` (pinned OpenGP5 platform and Arm/Andes toolchains, log in `../frost-work/setup.log`); then run the baseline. Prepare the frost-gp5 environment here (`fetch_platform.py`, `fetch_pinned_toolchains.py`, `setup_toolchains.sh`) and run `unittest` to get the baseline.
+4. Phase 1: GP-50 image tool on top of `htfw.py`, with a *round-trip* test.
 
-## Protocolo de gravação do Suite (captura `captures/FlashFirmware_Original_V1.1.0.pcapng`, 2026-12-04)
+## Suite flash protocol (capture `captures/FlashFirmware_Original_V1.1.0.pcapng`, 2026-12-04)
 
-- Sequência: `12 30` (estado) → `11 69 "V110"\0` repetido até o loader responder `14 08 00` → `11 60` → para cada seção na ordem `0x63, 0x67, 0x66, 0x62, 0x65`: `11 61` (início), pacotes de 19 bytes (`[11 tipo]` + seção descomprimida), `11 6E tipo 00` → `11 6E 6E 00`. Os fluxos conferem byte a byte com `sec_6x.bin`.
-- Ritmo (pare-e-espere, um ack por pacote): 120.872 pacotes em ~370 s. App (`0x62`, `0x65`) ~2 ms/pacote; DSP (`0x63`, `0x67`, `0x66`) ~5,5 ms/pacote. O Suite começa a seção seguinte ~0,1 s depois da anterior e manda o primeiro dado logo após o ack do `11 61`.
-- `11 61`: `11 61 tipo 00 XX XX pktcnt(u32) len(u32)`, com `len` incluindo `11 tipo`. **XX XX não é um dado**: no `5868USB.dll` do Suite (`0x1800e46c0`, máquina de estados de `timerCallback`) o quadro é montado a partir de uma estrutura local cujos bytes 2 e 3 são os bits 16–31 de um ponteiro de heap já liberado. Por isso o valor varia entre seções (`0299, 02CD, 1F08, 1FA4, 224E`) e nenhuma função do conteúdo (CRC-16, somas, Fletcher, Adler) o reproduz. O loader aceita valores diferentes a cada seção, logo o campo é ignorado; enviar `00 00` (como o OpenGP5 no GP-5) é equivalente. Não verificado no GP-50 com zeros.
+- Sequence: `12 30` (state) → `11 69 "V110"\0` repeated until the loader replies `14 08 00` → `11 60` → for each section in the order `0x63, 0x67, 0x66, 0x62, 0x65`: `11 61` (start), 19-byte packets (`[11 type]` + uncompressed section), `11 6E type 00` → `11 6E 6E 00`. The streams match `sec_6x.bin` byte for byte.
+- Rhythm (stop-and-wait, one ack per packet): 120,872 packets in ~370 s. App (`0x62`, `0x65`) ~2 ms/packet; DSP (`0x63`, `0x67`, `0x66`) ~5.5 ms/packet. The Suite starts the next section ~0.1 s after the previous one and sends the first data right after the `11 61` ack.
+- `11 61`: `11 61 type 00 XX XX pktcnt(u32) len(u32)`, with `len` including `11 type`. **XX XX is not data**: in the Suite's `5868USB.dll` (`0x1800e46c0`, `timerCallback` state machine) the frame is built from a local structure whose bytes 2 and 3 are bits 16–31 of an already freed heap pointer. That is why the value varies between sections (`0299, 02CD, 1F08, 1FA4, 224E`) and no function of the contents (CRC-16, sums, Fletcher, Adler) reproduces it. The loader accepts different values per section, so the field is ignored; sending `00 00` (as OpenGP5 does on the GP-5) is equivalent. Not verified on the GP-50 with zeros.

@@ -1,175 +1,175 @@
-# Emulador da interface do GP-50 (display + botões): investigação
+# GP-50 user interface emulator (display + buttons): investigation
 
-Data: 2026-12-04. Fonte inicial: análise (`work/app_all.c`, decompilado do `sec_62.bin`); as seções "Passo 1–3" abaixo são essa análise e foram depois **exercitadas no emulador** (`emu/`, ver "Como executar" e "Estado do emulador do app"). **Nada foi comparado com um pedal real** (resolução, cores e ordem R/B continuam sem confirmação). Endereços são de CPU (`0x10000` + offset), firmware V1.1.0.
+Date: 2026-12-04. Initial source: analysis (`work/app_all.c`, decompiled from `sec_62.bin`); the "Step 1–3" sections below are that analysis and were later **exercised in the emulator** (`emu/`, see "How to run" and "App emulator state"). **Nothing was compared with a real pedal** (resolution, colors and R/B order remain unconfirmed). Addresses are CPU addresses (`0x10000` + offset), firmware V1.1.0.
 
-## Como executar o emulador gráfico
+## How to run the graphical emulator
 
-Todos os comandos partem da raiz do projeto (`GP50/`). Compilar o núcleo C uma vez (use `/usr/bin/make`; no shell do autor `make` e `rm` são alias/função):
-
-```
-/usr/bin/make -C emu                                  # gera emu/libnds32.so
-```
-
-**Interface web** (recomendada; só precisa de Python 3). Abra `http://127.0.0.1:8050/` no navegador:
+All commands start from the project root (`GP50/`). Build the C core once (use `/usr/bin/make`; in the author's shell `make` and `rm` are aliases/functions):
 
 ```
-python3 emu/webui.py                                  # porta 8050, tempo real
-python3 emu/webui.py --port 8051 --speed 2            # outra porta / tempo virtual 2x mais rápido
-python3 emu/webui.py --host 0.0.0.0                   # acessível pela rede local (sem autenticação)
+/usr/bin/make -C emu                                  # builds emu/libnds32.so
 ```
 
-**Janela Tk** (precisa de `tkinter`):
+**Web interface** (recommended; only needs Python 3). Open `http://127.0.0.1:8050/` in the browser:
+
+```
+python3 emu/webui.py                                  # port 8050, real time
+python3 emu/webui.py --port 8051 --speed 2            # another port / virtual time 2x faster
+python3 emu/webui.py --host 0.0.0.0                   # reachable from the local network (no authentication)
+```
+
+**Tk window** (needs `tkinter`):
 
 ```
 python3 emu/viewer.py [--scale 4] [--speed 1.0]
 ```
 
-**Sem janela** (gera um PNG do LCD depois de N instruções; ~60 M levam a tela principal):
+**Windowless** (writes a PNG of the LCD after N instructions; ~60 M reach the main screen):
 
 ```
 python3 emu/run_app.py --gui --budget 60000000 --png out.png
 ```
 
-Teclas (viewer e web UI): `Q/A`, `W/S`, `E/D` = knobs L/M/R (Master, BPM, P-VOL) +/−; `↑/↓` ou roda do mouse = PARA (girar); `Enter` = PARA (apertar); `1`/`←` = FS1, `2`/`→` = FS2, `3` = DRUM, `4` = GLOBAL, `5` = SAVE, `Esc` = EXIT. Na web UI o próprio LCD também gira/aperta o PARA (roda = girar, clique = apertar) e `P` liga/desliga o anti-aliasing. Um toque rápido é segurado por no mínimo 80 ms, que é o que a varredura de teclas do firmware precisa para ver a tecla.
+Keys (viewer and web UI): `Q/A`, `W/S`, `E/D` = knobs L/M/R (Master, BPM, P-VOL) +/−; `↑/↓` or mouse wheel = PARA (turn); `Enter` = PARA (press); `1`/`←` = FS1, `2`/`→` = FS2, `3` = DRUM, `4` = GLOBAL, `5` = SAVE, `Esc` = EXIT. In the web UI the LCD itself also turns/presses PARA (wheel = turn, click = press) and `P` toggles anti-aliasing. A quick touch is held for at least 80 ms, which is what the firmware's key scan needs to see the key.
 
-Uso: com a tela principal (preset "GreatPedal"), **um** toque em PARA abre a edição de blocos; aí gire o PARA para mudar de bloco (a linha EFFECT mostra o nome do efeito). Um segundo toque em PARA abre "Manage Signal Chain" e girar passa a **reordenar** os blocos. O boot leva alguns segundos de tempo virtual; espere a tela principal antes de apertar teclas.
+Usage: on the main screen (preset "GreatPedal"), **one** touch on PARA opens block editing; then turn PARA to change block (the EFFECT line shows the effect name). A second touch on PARA opens "Manage Signal Chain" and turning now **reorders** the blocks. Boot takes a few seconds of virtual time; wait for the main screen before pressing keys.
 
-Testes: `cd emu && /usr/bin/make test` (api 16/16; as 342 falhas de decodificação são as linhas ASCII conhecidas).
+Tests: `cd emu && /usr/bin/make test` (api 16/16; the 342 decode failures are the known ASCII lines).
 
-## Plano (opção B)
-Rodar o app numa CPU NDS32 emulada, sem o boot completo do SDK: desviar FreeRTOS e drivers por stubs, interceptar o flush do LVGL e ligar teclado → botões/encoders.
+## Plan (option B)
+Run the app on an emulated NDS32 CPU, without the full SDK boot: branch FreeRTOS and drivers to stubs, intercept the LVGL flush and map the keyboard → buttons/encoders.
 
-## Passo 1: driver do LCD (feito)
+## Step 1: LCD driver (done)
 
-| Achado | Valor | Evidência |
+| Finding | Value | Evidence |
 |---|---|---|
-| Controlador | ST7735 (mesma sequência de init do GP-5: `11 B1 B2 B3 B4 C0..C5 E0 E1 36 3A 2C 29`) | `FUN_0004879c` |
-| **Resolução** | **160 × 128** (o GP-5 é 160 × 80) | `FUN_000407aa` (`hor_res=0xA0`, `ver_res=0x80`); `FUN_00048756` limpa 128 linhas de 160 px |
-| Formato | RGB565 (`0x3A=0x55`), MADCTL `0x36=0x68` | `FUN_0004879c` |
-| Offsets de janela | nenhum (o GP-5 soma 1/26) | `FUN_000486c8` |
-| GUI | **LVGL** (v8: `lv_disp_draw_buf_init` com buffer de `0x640` px = 1600 px) | `FUN_000407aa`, asserts com `lv_draw_label_dsc_t` |
+| Controller | ST7735 (same init sequence as the GP-5: `11 B1 B2 B3 B4 C0..C5 E0 E1 36 3A 2C 29`) | `FUN_0004879c` |
+| **Resolution** | **160 × 128** (the GP-5 is 160 × 80) | `FUN_000407aa` (`hor_res=0xA0`, `ver_res=0x80`); `FUN_00048756` clears 128 lines of 160 px |
+| Format | RGB565 (`0x3A=0x55`), MADCTL `0x36=0x68` | `FUN_0004879c` |
+| Window offsets | none (the GP-5 adds 1/26) | `FUN_000486c8` |
+| GUI | **LVGL** (v8: `lv_disp_draw_buf_init` with a buffer of `0x640` px = 1600 px) | `FUN_000407aa`, asserts with `lv_draw_label_dsc_t` |
 
-Funções:
+Functions:
 
-| Endereço | Papel |
+| Address | Role |
 |---|---|
-| `0x48620` | `lcd_cmd(byte)`: DC baixo, CS baixo, SPI 1 byte, CS alto, DC alto |
+| `0x48620` | `lcd_cmd(byte)`: DC low, CS low, 1-byte SPI, CS high, DC high |
 | `0x4865a` | `lcd_data(byte)` |
-| `0x48680`, `0x486a4` | envio de pixels (`buf`, `n_pixels`; SPI com `n*2` bytes) |
+| `0x48680`, `0x486a4` | pixel send (`buf`, `n_pixels`; SPI with `n*2` bytes) |
 | `0x486c8` | `set_window(x0,x1,y0,y1)`: `2A`, `2B`, `2C` |
 | `0x48722` | `fill/blit(x0,x1,y0,y1,buf)` |
-| `0x4879c` | init do painel |
-| `0x4878c` | init do SPI (`0x636d2`, `0x634d4`) |
-| `0x63662` | **`spi_send(buf, nbytes)`**: o ponto mais baixo para interceptar |
-| `0x12230` / `0x12220` | GPIO `(grupo, máscara)`: baixa / alta (usados para DC=`0x80`, CS=`0x10000` no grupo 1; reset no grupo `0xD`, máscara `0x40`) |
-| `0x40786` | **`flush_cb(drv, area, color_p)`** do LVGL: `area` = `{x1,y1,x2,y2}` int16; chama `0x48722` e `lv_disp_flush_ready` (`0x39eb6`) |
-| `0x407aa` | registra o display LVGL (`0x39cb0` drv_init, `0x39cfc` buf_init, `0x39d18` drv_register); chamado de `0x279c8` |
+| `0x4879c` | panel init |
+| `0x4878c` | SPI init (`0x636d2`, `0x634d4`) |
+| `0x63662` | **`spi_send(buf, nbytes)`**: the lowest point to intercept |
+| `0x12230` / `0x12220` | GPIO `(group, mask)`: low / high (used for DC=`0x80`, CS=`0x10000` in group 1; reset in group `0xD`, mask `0x40`) |
+| `0x40786` | **`flush_cb(drv, area, color_p)`** of LVGL: `area` = `{x1,y1,x2,y2}` int16; calls `0x48722` and `lv_disp_flush_ready` (`0x39eb6`) |
+| `0x407aa` | registers the LVGL display (`0x39cb0` drv_init, `0x39cfc` buf_init, `0x39d18` drv_register); called from `0x279c8` |
 
-## Como interceptar
-Dois níveis, escolher conforme o que o emulador cobrir:
-1. **Alto:** desviar `0x40786` e copiar `color_p` para um framebuffer 160×128 em `area`. Não precisa de SPI nem GPIO do LCD.
-2. **Baixo:** desviar `0x63662` e seguir o D/C por `0x12220/0x12230`; reproduz o ST7735 de verdade (inclui o init).
+## How to intercept
+Two levels, choose according to what the emulator covers:
+1. **High:** branch `0x40786` and copy `color_p` into a 160×128 framebuffer in `area`. No SPI or LCD GPIO needed.
+2. **Low:** branch `0x63662` and follow D/C through `0x12220/0x12230`; reproduces the real ST7735 (including init).
 
-## Passo 2: teclas, encoders e LEDs (feito, só análise)
+## Step 2: keys, encoders and LEDs (done, analysis only)
 
-**A entrada não passa pelo LVGL** (não há `lv_indev` nas strings): o LVGL só desenha. Os eventos vão para uma fila própria e são despachados ao "WinManager", que chama o callback de cada janela (`Dlg*`).
+**Input does not go through LVGL** (there is no `lv_indev` in the strings): LVGL only draws. Events go to their own queue and are dispatched to the "WinManager", which calls each window's callback (`Dlg*`).
 
-Cadeia, de baixo para cima:
+Chain, bottom-up:
 
-| Camada | Função | O que faz |
+| Layer | Function | What it does |
 |---|---|---|
-| GPIO | `0x12220` / `0x12230` / `0x5fbec` | set / clear / leitura de bit em **registradores mapeados em `0x40010000 + 4*grupo`** (grupo 1 = `0x40010004`, `0xC` = `0x40010030`, `0xD` = `0x40010034`, `0` = `0x40010000`) |
-| Registrador de deslocamento | `0x48e72(_, out, in, 2)` | por bit-bang, **desloca 2 bytes para fora (`out` = `gp-0xCAD8`, LEDs) e 2 bytes para dentro (`in` = `gp-0xCADC`, teclas/encoders)**. Latch: grupo 1 bit `0x20000`; dado de saída: grupo 1 bit `0x10000000`; clock: grupo `0xD` bit `0x20`; dado de entrada: leitura do grupo `0xC` bit `0x10` |
-| Snapshot | `CtrlPinUpdate` `0x482be` (tarefa) e `0x4830a` (ISR); `CtrlPinReadPin` `0x4838c(pino 0–15)`; `0x4835a(porta 0–1)` | o bit lido é o nível do pino; **tecla pressionada = 0** |
-| Teclas físicas | `0x17e8a` monta a palavra de 32 bits (bits 0–15 = snapshot; bit 11 = grupo 0 bit `0x8000`; bits 16/17 = pedais de expressão); `0x17bf8` detecta bordas | |
-| `KeyCheck` | `0x15cfc` (e `0x15bc2`): 9 teclas, debounce, combinações; pinos **6, 12, 13, 14** → bits 1, 3, 4, 5 do bitmap `gp-0xCBA0` | evento tipo 2 via `0x17842(2, tecla, …)` |
-| Encoder PARA (quadratura) | `0x49b52`: pinos **8 e 9**, com filtro de 10 amostras | evento tipo 5, sentido 0–3 |
-| `EncCore` | `0x157c4`, `0x157fc`, `0x15922`: 4 encoders (L/M/R KNOB e PARA) lidos pelos GPIO do grupo 0 | evento tipo 3 (a cada 10 ticks, delta) |
-| Evento | `0x17842(tipo, id, u16, u32)` → fila de 8 bytes em `gp-0xCB84` (`0x16e26` põe, `0x16e52` tira) | |
-| Despacho | `0x17632` (chamado de `0x27ae4`) tira da fila e chama o callback da janela atual (tabela em `gp-0x407C`, 12 bytes por janela, até 32 janelas) | |
-| Tarefa de varredura | `0x49c58`, a cada tick (os encoders só a cada 10) | |
+| GPIO | `0x12220` / `0x12230` / `0x5fbec` | set / clear / bit read on **registers mapped at `0x40010000 + 4*grupo`** (group 1 = `0x40010004`, `0xC` = `0x40010030`, `0xD` = `0x40010034`, `0` = `0x40010000`) |
+| Shift register | `0x48e72(_, out, in, 2)` | by bit-bang, **shifts 2 bytes out (`out` = `gp-0xCAD8`, LEDs) and 2 bytes in (`in` = `gp-0xCADC`, keys/encoders)**. Latch: group 1 bit `0x20000`; output data: group 1 bit `0x10000000`; clock: group `0xD` bit `0x20`; input data: read of group `0xC` bit `0x10` |
+| Snapshot | `CtrlPinUpdate` `0x482be` (task) and `0x4830a` (ISR); `CtrlPinReadPin` `0x4838c(pino 0–15)`; `0x4835a(porta 0–1)` | the bit read is the pin level; **key pressed = 0** |
+| Physical keys | `0x17e8a` assembles the 32-bit word (bits 0–15 = snapshot; bit 11 = group 0 bit `0x8000`; bits 16/17 = expression pedals); `0x17bf8` detects edges | |
+| `KeyCheck` | `0x15cfc` (and `0x15bc2`): 9 keys, debounce, combinations; pins **6, 12, 13, 14** → bits 1, 3, 4, 5 of bitmap `gp-0xCBA0` | type 2 event via `0x17842(2, tecla, …)` |
+| PARA encoder (quadrature) | `0x49b52`: pins **8 and 9**, with a 10-sample filter | type 5 event, direction 0–3 |
+| `EncCore` | `0x157c4`, `0x157fc`, `0x15922`: 4 encoders (L/M/R KNOB and PARA) read through group 0 GPIO | type 3 event (every 10 ticks, delta) |
+| Event | `0x17842(type, id, u16, u32)` → 8-byte queue at `gp-0xCB84` (`0x16e26` puts, `0x16e52` takes) | |
+| Dispatch | `0x17632` (called from `0x27ae4`) takes from the queue and calls the current window's callback (table at `gp-0x407C`, 12 bytes per window, up to 32 windows) | |
+| Scan task | `0x49c58`, every tick (encoders only every 10) | |
 
-Nomes das teclas pelo teste de fábrica (strings): PARA, SAVE, EXIT, GLOBAL, DRUM, FS (footswitch); encoders PARA, L/M/R KNOB. O mapa completo está na subseção seguinte.
+Key names from the factory test (strings): PARA, SAVE, EXIT, GLOBAL, DRUM, FS (footswitch); encoders PARA, L/M/R KNOB. The full map is in the next subsection.
 
-### Mapa de pinos (passo 3, só análise; coerente entre quatro funções)
+### Pin map (step 3, analysis only; consistent across four functions)
 
-Os registradores `0x40010000 + 4*grupo` coincidem com o GPIO do OpenGP5 (`hal/gpio.h`): grupo 0 = entrada da porta A, grupo 1 = saída da porta A, grupo `0xC` = entrada da porta B, grupo `0xD` = saída da porta B.
+The `0x40010000 + 4*grupo` registers match OpenGP5's GPIO (`hal/gpio.h`): group 0 = port A input, group 1 = port A output, group `0xC` = port B input, group `0xD` = port B output.
 
-**Registrador de deslocamento (`0x48e72`):** latch = A17, dado de saída = A28, clock = B5, dado de entrada = B4. O snapshot de 16 bits fica em `in[0]` (pinos 0–7) e `in[1]` (pinos 8–15). **Nível 0 = acionado.**
+**Shift register (`0x48e72`):** latch = A17, output data = A28, clock = B5, input data = B4. The 16-bit snapshot is in `in[0]` (pins 0–7) and `in[1]` (pins 8–15). **Level 0 = actuated.**
 
-| Entrada | Onde | Evidência |
+| Input | Where | Evidence |
 |---|---|---|
-| Encoder **M KNOB** (id 2) | pinos 0, 1 do snapshot (A, B) | `0x157fc` caso 2 |
-| Encoder **R KNOB** (id 3) | pinos 2, 3 | `0x157fc` caso 3 |
-| Encoder **L KNOB** (id 1) | pinos 4, 5 | `0x157fc` caso 1 |
-| Encoder **PARA** (id 0) | **GPIO direto**, `B_IN` bits 2 e 3 (nos dois em 1 no detent, como no GP-5) | `0x157fc` caso 0; OpenGP5 |
-| Tecla **DRUM** (id 6) | pino 6 | `0x15bc2`, tabela `0x12da10` |
-| Tecla **EXIT** (id 3) | pino 7 | tabela `0x12da10` |
-| Tecla **PARA** (push, id 2) | **GPIO direto**, `A_IN` bit 15 (`0x8000`), que o `0x17e8a` copia para o bit 11 da palavra | `0x17e8a` |
-| Tecla **GLOBAL** (id 4) | pino 12 | `0x15bc2`, `0x12da10` |
-| Tecla **SAVE** (id 5) | pino 13 | idem |
-| Footswitch **FS1** (id 0) | pino 14 | idem |
-| Footswitch **FS2** (id 1) | pino 15 | idem |
-| Quadratura tipo 5 | pinos 8, 9 (`0x49b52`, filtro de 10 amostras) | **papel desconhecido** (não é um dos 4 encoders) |
-| Pino 10 | **não usado** na máscara de teclas | desconhecido |
-| EXP1 / EXP2 (ids 7, 8) | bits 16/17 da palavra; vêm do ADC (`0x480be(canal) == 1`), não do GPIO | `0x17e8a` |
+| **M KNOB** encoder (id 2) | snapshot pins 0, 1 (A, B) | `0x157fc` case 2 |
+| **R KNOB** encoder (id 3) | pins 2, 3 | `0x157fc` case 3 |
+| **L KNOB** encoder (id 1) | pins 4, 5 | `0x157fc` case 1 |
+| **PARA** encoder (id 0) | **direct GPIO**, `B_IN` bits 2 and 3 (both 1 at the detent, as on the GP-5) | `0x157fc` case 0; OpenGP5 |
+| **DRUM** key (id 6) | pin 6 | `0x15bc2`, table `0x12da10` |
+| **EXIT** key (id 3) | pin 7 | table `0x12da10` |
+| **PARA** key (push, id 2) | **direct GPIO**, `A_IN` bit 15 (`0x8000`), which `0x17e8a` copies to bit 11 of the word | `0x17e8a` |
+| **GLOBAL** key (id 4) | pin 12 | `0x15bc2`, `0x12da10` |
+| **SAVE** key (id 5) | pin 13 | idem |
+| **FS1** footswitch (id 0) | pin 14 | idem |
+| **FS2** footswitch (id 1) | pin 15 | idem |
+| Type 5 quadrature | pins 8, 9 (`0x49b52`, 10-sample filter) | **role unknown** (it is not one of the 4 encoders) |
+| Pin 10 | **unused** in the key mask | unknown |
+| EXP1 / EXP2 (ids 7, 8) | bits 16/17 of the word; they come from the ADC (`0x480be(canal) == 1`), not from GPIO | `0x17e8a` |
 
-Como foi fechado: a máscara de teclas de `0x17e8a` é `0xF8C0` (bits 6, 7, 11–15; mais 16 e 17 conforme o modo de EXP); a tabela `0x12da10` converte o índice do bit no id de tecla (`FF FF FF FF FF FF 06 03 FF FF FF 02 04 05 00 01 07 08`); a tabela `0xd6814` converte o id no item do teste de fábrica (id 0→FS, 1→FS, 2→PARA, 3→EXIT, 4→GLOBAL, 5→SAVE, 6→DRUM, bate com as strings "Please Test Key …"); `0xd6860` dá encoder 0..3 → PARA, L, M, R. O `KeyCheck` (`0x15c36`) confirma por outro caminho: slots 1, 3, 4, 5 = ids 6, 4, 5, 0 nos pinos 6, 12, 13, 14.
+How it was pinned down: the key mask of `0x17e8a` is `0xF8C0` (bits 6, 7, 11–15; plus 16 and 17 depending on EXP mode); table `0x12da10` converts the bit index into the key id (`FF FF FF FF FF FF 06 03 FF FF FF 02 04 05 00 01 07 08`); table `0xd6814` converts the id into the factory test item (id 0→FS, 1→FS, 2→PARA, 3→EXIT, 4→GLOBAL, 5→SAVE, 6→DRUM, matching the "Please Test Key …" strings); `0xd6860` gives encoder 0..3 → PARA, L, M, R. `KeyCheck` (`0x15c36`) confirms it another way: slots 1, 3, 4, 5 = ids 6, 4, 5, 0 on pins 6, 12, 13, 14.
 
-**Combinações:** FS1 + FS2 (`0x17e68(14, 15)`) gera id `0x80`; no `KeyCheck`, GLOBAL + SAVE gera `0x85` e DRUM + FS1 gera `0x86` (code 4, com tempos de 500 e 1000 ms).
+**Combinations:** FS1 + FS2 (`0x17e68(14, 15)`) generates id `0x80`; in `KeyCheck`, GLOBAL + SAVE generates `0x85` and DRUM + FS1 generates `0x86` (code 4, with 500 and 1000 ms timings).
 
-**Códigos de evento (inferidos do `0x17bf8`, sem teste):** 1 = acionou, 3 = clique curto (reportado ao soltar), 6 = clique longo, 4 = combinação. O limite curto/longo está em `gp-0xDB20` (ajustado por `0x17bce`).
+**Event codes (inferred from `0x17bf8`, untested):** 1 = pressed, 3 = short click (reported on release), 6 = long click, 4 = combination. The short/long threshold is at `gp-0xDB20` (adjusted by `0x17bce`).
 
-**Receita do stub do `0x48e72`:** copiar para `in[0]` e `in[1]` os 16 bits com 1 = solto e 0 = acionado; os encoders de 2 bits (M, R, L) avançam em código Gray (00→01→11→10) com os dois em 1 no detent, o mesmo vale para o PARA em `B_IN`. Para o PARA e o push do PARA, o stub não basta: é preciso devolver `B_IN` bits 2/3 e `A_IN` bit 15 nas leituras de `0x5fbec` / `0x40010000`.
+**Recipe for the `0x48e72` stub:** copy to `in[0]` and `in[1]` the 16 bits with 1 = released and 0 = actuated; the 2-bit encoders (M, R, L) advance in Gray code (00→01→11→10) with both at 1 at the detent, the same applies to PARA in `B_IN`. For PARA and the PARA push, the stub is not enough: it must return `B_IN` bits 2/3 and `A_IN` bit 15 in the reads of `0x5fbec` / `0x40010000`.
 
-**Laço principal (para o próximo passo):** `FUN_00027af0` roda a inicialização e o laço: `17bd4` (registra o callback `0x27928`), `17e68(0xE, 0xF)`, `15c36`, `159e2`, depois `3c06c`, `39efa(1)` (LVGL), `5cb88(1)` (delay), `27ae4` (despacha eventos, `0x17632`), `45a48`, `46a0a`. A varredura de teclas está em `0x49c58`, em outra tarefa.
+**Main loop (for the next step):** `FUN_00027af0` runs initialization and the loop: `17bd4` (registers callback `0x27928`), `17e68(0xE, 0xF)`, `15c36`, `159e2`, then `3c06c`, `39efa(1)` (LVGL), `5cb88(1)` (delay), `27ae4` (dispatches events, `0x17632`), `45a48`, `46a0a`. The key scan is at `0x49c58`, in another task.
 
-### Como injetar entrada (ordem de preferência)
-1. **Desviar `0x48e72`**: o stub preenche `in[0..1]` com o estado do teclado do PC (bit alto = solto, 0 = pressionado) e lê `out[0..1]` para desenhar os LEDs. Cobre teclas, a quadratura do PARA e os LEDs de uma vez.
-2. Para os 4 encoders do `EncCore` e a palavra de `0x17e8a`, modelar os bits de GPIO do grupo 0 (`0x40010000`) e `0x8000`.
-3. Alternativa de maior fidelidade: modelar o MMIO do GPIO em `0x40010000` e o registrador de deslocamento pino a pino.
+### How to inject input (order of preference)
+1. **Branch `0x48e72`**: the stub fills `in[0..1]` with the PC keyboard state (high bit = released, 0 = pressed) and reads `out[0..1]` to draw the LEDs. Covers keys, PARA quadrature and LEDs at once.
+2. For the 4 `EncCore` encoders and the `0x17e8a` word, model the group 0 GPIO bits (`0x40010000`) and `0x8000`.
+3. Higher-fidelity alternative: model the GPIO MMIO at `0x40010000` and the shift register pin by pin.
 
-## Próximos passos
-- Descobrir o papel da quadratura tipo 5 (pinos 8, 9) e do pino 10.
-- Achar o tick do FreeRTOS e quais periféricos o boot toca antes de `0x279c8`.
-- ~~Interpretador NDS32 e validação contra `nds32le-elf-run`.~~ Feito (seção abaixo); o app real já inicia e desenha a GUI (seção "Estado do emulador do app").
-- Dump dos slots de IR/NAM do usuário num GP-50 real (pendente: ver "Nomes de CAB e N→S").
-- Confirmar no pedal real (resolução, cores, ordem R/B).
+## Next steps
+- Discover the role of the type 5 quadrature (pins 8, 9) and of pin 10.
+- Find the FreeRTOS tick and which peripherals the boot touches before `0x279c8`.
+- ~~NDS32 interpreter and validation against `nds32le-elf-run`.~~ Done (section below); the real app already boots and draws the GUI (section "App emulator state").
+- Dump the user IR/NAM slots on a real GP-50 (pending: see "CAB and user N→S names").
+- Confirm on the real pedal (resolution, colors, R/B order).
 
-## Estado do interpretador NDS32 (2026-12-04)
+## NDS32 interpreter state (2026-12-04)
 
-Escrito pelo Codex (rodado na TUI), em `emu/`; conferido aqui (build, `make test`, sanitizer e um teste próprio). Detalhes em `emu/README.md`.
+Written by Codex (run in the TUI), in `emu/`; checked here (build, `make test`, sanitizer and a dedicated test). Details in `emu/README.md`.
 
-- Núcleo em C + wrapper Python (`emu/nds32.py`): memória, MMIO por faixa, **ganchos de código**, trace, parada por endereço. Compila com `-Wall -Wextra -Werror`.
-- Validado: 13 programas comparados com o `nds32le-elf-run` (registradores e memória iguais, inclui FPU double); `memset` e 6 `snprintf` do firmware real; decodificador sem divergência em 415.920 instruções do `sec_62.dis`; ASan/UBSan em 1.163.840 chamadas, 0 falhas; 85 M instr/s num laço sintético.
-- Conferido por mim: `lcd_cmd(0x2A)` real (`0x48620`) roda em 39 instruções com MMIO em `0x40010004` e gancho em `0x63662` (SPI): DC e CS descem, o SPI recebe `0x2A`, CS e DC sobem.
-- `make test` **retorna falha** (342 registros). Não são código: são bytes ASCII ("ADDR", "ange"…) que o objdump decodifica como extensões de áudio da Andes e o núcleo rejeita; 8 são `jr???` do próprio objdump.
-- **Não coberto:** EX9/IFC, `lmwzb/smwzb`, interrupções (`raise_irq` só marca pendência), exceções, `iret/syscall/trap`, MMU/cache, detalhes da FPU (NaN, denormais, arredondamento). Esta seção descreve o estado do núcleo no dia; o boot do app e os periféricos em HLE estão na seção seguinte.
-- **Licença:** o decodificador foi extraído das tabelas do `nds32le-elf-objdump` (binutils, GPL) e está marcado `GPL-3.0-or-later` (`emu/DECODER-NOTES.md`). Não é "clean room": vale para quem for redistribuir.
+- Core in C + Python wrapper (`emu/nds32.py`): memory, per-range MMIO, **code hooks**, trace, stop by address. Builds with `-Wall -Wextra -Werror`.
+- Validated: 13 programs compared with `nds32le-elf-run` (identical registers and memory, including double FPU); `memset` and 6 `snprintf` from the real firmware; decoder with no divergence across 415,920 instructions of `sec_62.dis`; ASan/UBSan over 1,163,840 calls, 0 failures; 85 M instr/s in a synthetic loop.
+- Checked by me: the real `lcd_cmd(0x2A)` (`0x48620`) runs in 39 instructions with MMIO at `0x40010004` and a hook at `0x63662` (SPI): DC and CS go low, SPI receives `0x2A`, CS and DC go high.
+- `make test` **returns failure** (342 records). They are not code: they are ASCII bytes ("ADDR", "ange"…) that objdump decodes as Andes audio extensions and the core rejects; 8 are `jr???` from objdump itself.
+- **Not covered:** EX9/IFC, `lmwzb/smwzb`, interrupts (`raise_irq` only marks pending), exceptions, `iret/syscall/trap`, MMU/cache, FPU details (NaN, denormals, rounding). This section describes the core's state that day; the app boot and HLE peripherals are in the next section.
+- **License:** the decoder was extracted from `nds32le-elf-objdump` tables (binutils, GPL) and is marked `GPL-3.0-or-later` (`emu/DECODER-NOTES.md`). It is not "clean room": this matters to anyone redistributing it.
 
-## Estado do emulador do app (2026-12-04)
+## App emulator state (2026-12-04)
 
-`emu/run_app.py` (classe `Machine`), `emu/viewer.py` (Tk) e `emu/webui.py` + `emu/webui/` (servidor HTTP/SSE, navegador) executam o `sec_62.bin` real a partir do vetor de reset até a tela principal, com LCD, teclas, encoders, LEDs e PARA. Resumo e teclas: `emu/README.md`.
+`emu/run_app.py` (class `Machine`), `emu/viewer.py` (Tk) and `emu/webui.py` + `emu/webui/` (HTTP/SSE server, browser) run the real `sec_62.bin` from the reset vector to the main screen, with LCD, keys, encoders, LEDs and PARA. Summary and keys: `emu/README.md`.
 
-- `Machine.boot_gui()` pula o `MainApp` (Bluetooth/DSP) e roda, numa tarefa em lugar dele: **`0x196d8(0x1a0000)`** (biblioteca de efeitos), a rotina de partida `0x4b376`, `0x15894` (entrada), `0x49b16` (varredura de teclas) e uma tarefa que chama a ISR do timer `0x558b4` uma vez por tick.
-- HLE: flash SPI (`0x11734/0x10f9e/0x11160/0x114be/0x110e2`), esperas, blit do LCD (`0x48722`), ADC, registrador de deslocamento `0x48e72`, link do DSP (`0x1574e`, `0x4692c`, `0x4699c`).
-- Endereço de CPU = offset do arquivo + `0x10000`; os alvos de `jal` do `sec_62.dis` são offsets de arquivo.
+- `Machine.boot_gui()` skips `MainApp` (Bluetooth/DSP) and runs, in a task in its place: **`0x196d8(0x1a0000)`** (effect library), the startup routine `0x4b376`, `0x15894` (input), `0x49b16` (key scan) and a task that calls the timer ISR `0x558b4` once per tick.
+- HLE: SPI flash (`0x11734/0x10f9e/0x11160/0x114be/0x110e2`), waits, LCD blit (`0x48722`), ADC, shift register `0x48e72`, DSP link (`0x1574e`, `0x4692c`, `0x4699c`).
+- CPU address = file offset + `0x10000`; the `jal` targets in `sec_62.dis` are file offsets.
 
-### Nomes de efeito na linha EFFECT
+### Effect names on the EFFECT line
 
-A tela do patch mostrava `?` no campo EFFECT. A causa era dupla, e as duas correções são mínimas:
+The patch screen showed `?` in the EFFECT field. The cause was twofold, and both fixes are minimal:
 
-1. **Blocos 0–3 e 5–8 (NR, PRE, DST, AMP, EQ, MOD, DLY, RVB):** o nome vem da biblioteca de efeitos (flash `0x1A0000`, dentro de `sec_65`), que o `MainApp` carrega por `0x196d8(0x1a0000)` (`0x4c02a`) para tabelas em RAM. Sem essa chamada o getter `0x1966a` devolvia NULL e `0x19826` caía no fallback `"?"`. Correção: a chamada foi incluída no script de boot.
-2. **Blocos 4 (CAB) e 9 (N→S, Tone Clone):** não usam essa biblioteca (seção 4.2 do `gp50-firmware-map.md`); os despachantes `0x199b0` e `0x19d62` leem tabelas em RAM de 0x48 bytes por entrada (`gp-13780`, 41 entradas; `gp-10824`, 80 entradas), preenchidas por respostas do DSP aos pedidos `0x2002` (`0x19990(id)`, ids 0–40) e `0x7002` (`0x19d42(id)`, ids 0–79) que a tarefa `0x46c60` faz no boot. Correção: dois hooks (`_dsp_list_hooks`) respondem a essas consultas gravando o registro onde os tratadores `0x19c9a`/`0x1a052` gravariam. Os registros vêm de `work/gp50-v1.1.0/sec_66.bin` (flash do DSP `0x114000`): a partir de `+0x10`, stride `0x48`; 0–40 cabs (0–20 fábrica, 21–40 "User IR n"), 41–120 Tone Clone (índice reiniciado em 0); layout `u16 índice, u16, u32 id, nome[16] em +8, categoria[16] em +0x18`.
+1. **Blocks 0–3 and 5–8 (NR, PRE, DST, AMP, EQ, MOD, DLY, RVB):** the name comes from the effect library (flash `0x1A0000`, inside `sec_65`), which `MainApp` loads via `0x196d8(0x1a0000)` (`0x4c02a`) into RAM tables. Without that call the getter `0x1966a` returned NULL and `0x19826` fell back to `"?"`. Fix: the call was included in the boot script.
+2. **Blocks 4 (CAB) and 9 (N→S, Tone Clone):** they do not use that library (`gp50-firmware-map.md` section 4.2); dispatchers `0x199b0` and `0x19d62` read RAM tables of 0x48 bytes per entry (`gp-13780`, 41 entries; `gp-10824`, 80 entries), filled by DSP responses to requests `0x2002` (`0x19990(id)`, ids 0–40) and `0x7002` (`0x19d42(id)`, ids 0–79) that task `0x46c60` makes at boot. Fix: two hooks (`_dsp_list_hooks`) answer those queries by writing the record where handlers `0x19c9a`/`0x1a052` would write it. The records come from `work/gp50-v1.1.0/sec_66.bin` (DSP flash `0x114000`): from `+0x10`, stride `0x48`; 0–40 cabs (0–20 factory, 21–40 "User IR n"), 41–120 Tone Clone (index restarted at 0); layout `u16 index, u16, u32 id, name[16] at +8, category[16] at +0x18`.
 
-Resultado conferido na web UI e nos PNGs de `run_app.py --gui --png`: NR "Gate", PRE "COMP", DST "Green OD", AMP "Mess DualV", CAB "Mess 4x12", N→S "Empty". Nomes longos são cortados pela largura do widget, como no firmware.
+Result checked in the web UI and in the PNGs from `run_app.py --gui --png`: NR "Gate", PRE "COMP", DST "Green OD", AMP "Mess DualV", CAB "Mess 4x12", N→S "Empty". Long names are clipped by the widget width, as in the firmware.
 
-### Nomes de CAB e N→S do usuário (pendente)
+### User CAB and N→S names (pending)
 
-IRs e capturas NAM carregados pelo usuário ficam na flash do DSP (área de usuário a partir de `0x158000`), fora de `sec_66`. Hoje o emulador mostra só o conteúdo de fábrica ("User IR n", "Empty"). O protocolo de leitura está no plugin `ho-tone-assistant-pedals/plugins/valeton-gp5-50` (`frame.ts`, `sync.ts`): pedido `[0x12, sel]`, resposta com eco `[0x12, sel]`; `0x20` = 20 flags (0 = carregado) + 20 nomes de 16 bytes; `0x24` = 80 flags + 80 nomes. `tools/gp50_read_slots.py` envia só esses dois pedidos e salva `work/gp50-v1.1.0/dump/slots_0x20.bin` / `slots_0x24.bin`; se existirem, `run_app.py` substitui os nomes dos slots preenchidos (IR 21–40, NAM 0–79). **Não foi executado num aparelho** (sem o equipamento); o lado do emulador foi testado com um dump sintético. Falta também confirmar que "Empty" é o que um aparelho sem capturas informa.
+IRs and NAM captures loaded by the user live in the DSP flash (user area from `0x158000`), outside `sec_66`. Today the emulator shows only the factory contents ("User IR n", "Empty"). The read protocol is in the `ho-tone-assistant-pedals/plugins/valeton-gp5-50` plugin (`frame.ts`, `sync.ts`): request `[0x12, sel]`, response echoing `[0x12, sel]`; `0x20` = 20 flags (0 = loaded) + 20 names of 16 bytes; `0x24` = 80 flags + 80 names. `tools/gp50_read_slots.py` sends only those two requests and saves `work/gp50-v1.1.0/dump/slots_0x20.bin` / `slots_0x24.bin`; if they exist, `run_app.py` replaces the names of the filled slots (IR 21–40, NAM 0–79). **It has not been run on a device** (no equipment); the emulator side was tested with a synthetic dump. It also remains to confirm that "Empty" is what a unit without captures reports.
 
-### Métodos de depuração úteis
+### Useful debugging methods
 
-- `m.run()` devolve 0 ok, 2 instrução desconhecida, 3 falha de memória; `m.cpu.error` descreve.
-- `cpu.trace(fn)` recebe `(pc, op, nome)`: filtrar por `jal`/`jr` e inspecionar `r0..r3` achou o ponto onde o `"?"` era usado (`0x19826`). Ler memória de dentro do trace só em faixas mapeadas (flash `< 0x1ffff0` e RAM), senão o núcleo acusa falha de memória.
-- Instruções DSP/SIMD ainda não implementadas podem aparecer; valide as novas contra `nds32le-elf-run`.
+- `m.run()` returns 0 ok, 2 unknown instruction, 3 memory fault; `m.cpu.error` describes it.
+- `cpu.trace(fn)` receives `(pc, op, name)`: filtering by `jal`/`jr` and inspecting `r0..r3` found the point where `"?"` was used (`0x19826`). Read memory from inside the trace only in mapped ranges (flash `< 0x1ffff0` and RAM), otherwise the core reports a memory fault.
+- DSP/SIMD instructions not yet implemented may appear; validate new ones against `nds32le-elf-run`.

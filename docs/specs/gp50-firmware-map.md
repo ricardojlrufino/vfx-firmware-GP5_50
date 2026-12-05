@@ -1,523 +1,523 @@
-# Mapa do firmware GP-50 V1.1.0 (Fase 2, parcial)
+# GP-50 V1.1.0 firmware map (Phase 2, partial)
 
-Data: 2026-12-03. Fonte: só análise do `.bin` no computador (`work/gp50-v1.1.0/`, seções descomprimidas com `tools/lzo1x_decode.py`). **Nada aqui foi verificado no dispositivo nem em emulador.** Endereços valem só para este firmware (SHA-256 `0e14f2b0…`).
+Date: 2026-12-03. Source: analysis of the `.bin` on the computer only (`work/gp50-v1.1.0/`, sections decompressed with `tools/lzo1x_decode.py`). **Nothing here was verified on the device or in an emulator.** Addresses apply only to this firmware (SHA-256 `0e14f2b0…`).
 
-Evidência usada: `análise` = leitura do binário.
+Evidence used: `analysis` = reading the binary.
 
-## 1. Mapeamento de endereços do app (seção `0x62`)
+## 1. App address mapping (section `0x62`)
 
-- O app é linkado em `0x10000`: **endereço da CPU = `0x10000` + offset no `sec_62.bin`**. Evidência: `0xB0BEBDC9` no offset `0xC0` (a assinatura que o loader do GP-5 exige) e 542 de 858 strings têm um ponteiro de 32 bits que bate com essa base (com base 0, só 4). Evidência: análise.
-- Isso resolve o problema que ficou em aberto no GP-150 (base absoluta). Aqui os ponteiros absolutos existem e funcionam.
-- Desmontagem: `nds32le-elf-objdump -D -b binary -m nds32 sec_62.bin` (toolchain Andes em `frost-work/toolchains`). Saída em `work/gp50-v1.1.0/sec_62.dis` (455.950 linhas). O objdump desmonta a partir do offset 0 sem `--adjust-vma`, então some `0x10000` para obter o endereço da CPU.
-- RAM: o linker do OpenGP5 usa `0x20004000` em diante; o app original tem globais em RAM, endereços ainda não mapeados.
+- The app is linked at `0x10000`: **CPU address = `0x10000` + offset in `sec_62.bin`**. Evidence: `0xB0BEBDC9` at offset `0xC0` (the signature the GP-5 loader requires) and 542 of 858 strings have a 32-bit pointer that matches this base (with base 0, only 4). Evidence: analysis.
+- This solves the problem left open on the GP-150 (absolute base). Here the absolute pointers exist and work.
+- Disassembly: `nds32le-elf-objdump -D -b binary -m nds32 sec_62.bin` (Andes toolchain in `frost-work/toolchains`). Output in `work/gp50-v1.1.0/sec_62.dis` (455,950 lines). objdump disassembles from offset 0 without `--adjust-vma`, so subtract `0x10000` to get the CPU address.
+- RAM: the OpenGP5 linker uses `0x20004000` onward; the original app has globals in RAM, addresses not yet mapped.
 
-## 2. Estrutura do app original
+## 2. Structure of the original app
 
-- SDK da MVsilicon (BP1048), com a camada do produto em `../UserSources/…` (caminhos de `assert` no binário):
+- MVsilicon SDK (BP1048), with the product layer in `../UserSources/…` (paths from `assert` in the binary):
 
-| Módulo | Offset de string no arquivo |
+| Module | String offset in file |
 |---|---|
 | `Components/Encoder`, `KeyCheck`, `key/gpio_key` | `0xC3F34`–`0xC45B2` |
 | `Components/MIDI/MidiWinGlobalCallback.c` | `0xC40D8` |
 | `Components/PowerMgr`, `WinManager` | `0xC432C`, `0xC4508` |
 | `GUI/Dlg/DlgDrum.c`, `DlgEffectSet.c` | `0xC5924`, `0xC5A0C` |
 | `GUI/GuiCommon.c`, `GuiMainTask.c` | `0x11D808`, `0x11D9C0` |
-| `PC_BT_Comm/ProtocolAnalysis.c` | `0x130A78` (protocolo com o Suite/PC: onde entrariam os comandos VFX) |
+| `PC_BT_Comm/ProtocolAnalysis.c` | `0x130A78` (protocol with the Suite/PC: where VFX commands would go) |
 | `UserData/Data.c`, `UserData.c` | `0x130C5B`, `0x130F10` |
 | `UserDriver/CtrlPin.c`, `DevCtrl.c`, `LcdBackgroundLed.c` | `0x130FA0`–`0x131194` |
-| `appServices/config2UserApp/UserAppLoadInit.c` | `0x131344` (candidato a ponto de boot) |
+| `appServices/config2UserApp/UserAppLoadInit.c` | `0x131344` (boot-point candidate) |
 | `bt_audio_app_src/main.c` | `0x1331C8` |
 
-- **Cuidado com a lista de efeitos do SDK:** a string `audio effect list not equal` (`0x132714`), com `Noise Suppressor`, `DRC`, `EQ`, `Gain`, `AEC` (`0x132754`), é a lista de efeitos de áudio do SDK de Bluetooth/voz, **não** a biblioteca de efeitos de guitarra. Não confundir com as listas que o VFX precisa estender.
-- Callbacks MIDI CC nomeados (`MidiCCPatchChange`, `MidiCCModuleOnOff`, `MidiCCKnobDataChangeLSB`, etc.) em `0xC4143`–`0xC4318`.
+- **Beware the SDK effect list:** the string `audio effect list not equal` (`0x132714`), with `Noise Suppressor`, `DRC`, `EQ`, `Gain`, `AEC` (`0x132754`), is the SDK's Bluetooth/voice audio effect list, **not** the guitar effect library. Do not confuse it with the lists VFX needs to extend.
+- Named MIDI CC callbacks (`MidiCCPatchChange`, `MidiCCModuleOnOff`, `MidiCCKnobDataChangeLSB`, etc.) at `0xC4143`–`0xC4318`.
 
-## 3. Blocos e rótulos
+## 3. Blocks and labels
 
-| Item | Offset no arquivo | Conteúdo |
+| Item | File offset | Contents |
 |---|---|---|
-| Tabela de nomes de bloco | `0x15B848` (11 ponteiros) | `NR, PRE, DST, AMP, CAB, EQ, MOD, DLY` e os 3 seguintes (`RVB`, `N->S`, `VOL`, conforme a tabela de rótulos em `0x15BB38`) |
-| Rótulos de UI | `0x15BB38` (20 ponteiros) | `NR PRE DST AMP CAB EQ MOD DLY RVB N->S VOL Master BPM P-VOL …` |
-| Rótulos de opções (enums) | `0xC5198` (447 ponteiros) | `Chorus/Vibrato`, `LP/BP/HP`, tubos `6L6/EL34/EL84`, oitavas, notas, etc. |
-| Formatos de valor | `0xC46F8` | `%.0fHz`, `%.0fms`, `%.1fdB`, `1/4D`, `1/8T`… |
+| Block name table | `0x15B848` (11 pointers) | `NR, PRE, DST, AMP, CAB, EQ, MOD, DLY` and the next 3 (`RVB`, `N->S`, `VOL`, per the label table at `0x15BB38`) |
+| UI labels | `0x15BB38` (20 pointers) | `NR PRE DST AMP CAB EQ MOD DLY RVB N->S VOL Master BPM P-VOL …` |
+| Option labels (enums) | `0xC5198` (447 pointers) | `Chorus/Vibrato`, `LP/BP/HP`, tubes `6L6/EL34/EL84`, octaves, notes, etc. |
+| Value formats | `0xC46F8` | `%.0fHz`, `%.0fms`, `%.1fdB`, `1/4D`, `1/8T`… |
 
-Blocos do GP-50: **NR, PRE, DST, AMP, CAB, EQ, MOD, DLY, RVB**. Correspondência provisória com os blocos do container VFX (`spec/06`): gate ↔ NR; pre ↔ PRE (que contém `Comp`, `C-Wah`, `OCTA`, `Detune`, `IToucher`, ou seja, o wah fica **dentro** de PRE, não existe bloco wah separado); drive ↔ DST; amp ↔ AMP; eq ↔ EQ; mod ↔ MOD; delay ↔ DLY; reverb ↔ RVB. **CAB não tem equivalente no VFX v5** (a decidir: ignorar ou pedir extensão ao spec).
+GP-50 blocks: **NR, PRE, DST, AMP, CAB, EQ, MOD, DLY, RVB**. Provisional correspondence with the VFX container blocks (`spec/06`): gate ↔ NR; pre ↔ PRE (which contains `Comp`, `C-Wah`, `OCTA`, `Detune`, `IToucher`, that is, the wah sits **inside** PRE, there is no separate wah block); drive ↔ DST; amp ↔ AMP; eq ↔ EQ; mod ↔ MOD; delay ↔ DLY; reverb ↔ RVB. **CAB has no equivalent in VFX v5** (to be decided: ignore it or request an extension to the spec).
 
-## 4. Biblioteca de efeitos e presets: seção `0x65` (flash `0x190000`, 0x2D000 bytes)
+## 4. Effect library and presets: section `0x65` (flash `0x190000`, 0x2D000 bytes)
 
-A seção rotulada "presets" nas ferramentas do GP-5 contém **os presets de fábrica e a metadata da biblioteca de efeitos**. Evidência: análise.
+The section labeled "presets" in the GP-5 tools contains **the factory presets and the effect library metadata**. Evidence: analysis.
 
-| Região (offset na seção) | Conteúdo |
+| Region (offset in section) | Contents |
 |---|---|
-| `0x00000`–`0x0DBFF` | 64 slots de preset de 0x400 bytes; 55 têm a assinatura `A5 5A` e um nome em `+0x0A` (`GreatPedal`, `Neo Soul`, … `Finger AC`) |
-| ~`0x10000` | tabela de offsets `u32` (ex.: `0x308C`, `0x313C`, `0x31F0`…) para registros de efeito |
-| `0x10210` em diante | registros de efeito: nome (`Gate`, `Comp`, `Jet`, `Green OD`, `Bellman 59N`…), categoria (`Flanger`, `Distortion`, `Clean`…), nomes dos parâmetros (`Depth`, `Rate`, `Gain`, `VOL`…), e floats de faixa (mínimo, máximo, passo, padrão) em blocos de 4 bytes |
+| `0x00000`–`0x0DBFF` | 64 preset slots of 0x400 bytes; 55 have the `A5 5A` signature and a name at `+0x0A` (`GreatPedal`, `Neo Soul`, … `Finger AC`) |
+| ~`0x10000` | table of `u32` offsets (e.g. `0x308C`, `0x313C`, `0x31F0`…) to effect records |
+| `0x10210` onward | effect records: name (`Gate`, `Comp`, `Jet`, `Green OD`, `Bellman 59N`…), category (`Flanger`, `Distortion`, `Clean`…), parameter names (`Depth`, `Rate`, `Gain`, `VOL`…), and range floats (minimum, maximum, step, default) in 4-byte blocks |
 
-Implicações:
-1. **A lista de efeitos de guitarra é dado em flash, não código.** Estendê-la exige (a) um registro novo nesse formato, (b) o leitor encontrar o registro, e (c) existir a implementação do efeito. O ponto (b) ainda não foi localizado no app.
-2. O registro tem nome, categoria, parâmetros e faixas, ou seja, equivale ao "manifest resolvido" do VFX (`spec/04`), o que facilita a conversão do `0x1001`.
-3. O layout exato de cada registro (campos entre os nomes e os floats, tamanhos, índice do algoritmo no DSP) **não foi decifrado**.
-4. **A seção é gravada inteira junto de qualquer `flash` do GP-5/GP-50 que a inclua** e fica em `0x190000`, abaixo do armazenamento de presets de usuário (`0x171000` no GP-5). Modificá-la muda a biblioteca de fábrica; precisa de backup antes (não temos, ver `vfx-gp50.md` 5.1b).
+Implications:
+1. **The guitar effect list is flash data, not code.** Extending it requires (a) a new record in that format, (b) the reader finding the record, and (c) the effect implementation existing. Point (b) has not yet been located in the app.
+2. The record has name, category, parameters and ranges, that is, it is equivalent to the VFX "resolved manifest" (`spec/04`), which makes converting `0x1001` easier.
+3. The exact layout of each record (fields between the names and the floats, sizes, algorithm index in the DSP) **has not been deciphered**.
+4. **The section is written in full by any GP-5/GP-50 `flash` that includes it** and sits at `0x190000`, below the user preset storage (`0x171000` on the GP-5). Modifying it changes the factory library; a backup is needed first (we do not have one, see `vfx-gp50.md` 5.1b).
 
-### 4.1 Formato do registro de efeito (decifrado em parte, só análise)
+### 4.1 Effect record format (partly deciphered, analysis only)
 
-Cabeçalho da região de efeitos em `0x10000` da seção: `FF FF FF FF`, depois `0x3DF4`, `0x3C0C`, `0x3C0C`, `0x0B0001FF` e uma tabela de `u32` com offsets (e valores pequenos intercalados, que parecem contagens de grupo; não confirmado). Os offsets da tabela **não** coincidem 1 a 1 com o início dos registros (diferenças de 8 e `0x34` bytes), então a tabela guarda mais de um ponteiro por efeito.
+Header of the effects region at `0x10000` of the section: `FF FF FF FF`, then `0x3DF4`, `0x3C0C`, `0x3C0C`, `0x0B0001FF` and a table of `u32` offsets (with small interleaved values that look like group counts; not confirmed). The table offsets do **not** match the start of the records one-to-one (differences of 8 and `0x34` bytes), so the table holds more than one pointer per effect.
 
-Cada registro de efeito, lido sequencialmente a partir de `0x101F8` (`Gate`):
+Each effect record, read sequentially from `0x101F8` (`Gate`):
 
-| Parte | Formato | Evidência |
+| Part | Format | Evidence |
 |---|---|---|
-| parâmetros, `n` vezes | 24 bytes: `FF FF`, `u16` (offset do nome no pool de textos), 4 `float32` = **mínimo, máximo, passo, padrão**, 4 bytes finais: `[índice do parâmetro 00,01,02…] [flag: FF ou 00/01] [00] [tipo: 15, 22, 21…]` | `Gate`: 0/100/1/20 (`THRE`); `COMP`: dois parâmetros, 0/100/1/20 e 0/100/1/50; índices crescentes em todos os efeitos vistos |
-| textos | strings terminadas em zero: nome do efeito, **categoria opcional**, depois um nome por parâmetro | `Jet`/`Flanger`/`Depth`…; `COMP`/`Comp`/`Sustain`/`VOL`; `Boost`/`Gain`/`+3dB`/`Bright` (sem categoria) |
-| cabeçalho de 16 bytes **antes** dos parâmetros | ver abaixo | ver abaixo |
+| parameters, `n` times | 24 bytes: `FF FF`, `u16` (name offset in the text pool), 4 `float32` = **minimum, maximum, step, default**, final 4 bytes: `[parameter index 00,01,02…] [flag: FF or 00/01] [00] [type: 15, 22, 21…]` | `Gate`: 0/100/1/20 (`THRE`); `COMP`: two parameters, 0/100/1/20 and 0/100/1/50; increasing indices in all effects seen |
+| texts | zero-terminated strings: effect name, **optional category**, then one name per parameter | `Jet`/`Flanger`/`Depth`…; `COMP`/`Comp`/`Sustain`/`VOL`; `Boost`/`Gain`/`+3dB`/`Bright` (no category) |
+| 16-byte header **before** the parameters | see below | see below |
 
-Cabeçalho (16 bytes imediatamente antes do primeiro parâmetro; o "separador" que eu tinha visto antes era o fim de um registro mais o cabeçalho do seguinte):
+Header (16 bytes immediately before the first parameter; the "separator" I had seen before was the end of one record plus the header of the next):
 
-| Offset | Campo | Estado |
+| Offset | Field | Status |
 |---|---|---|
-| `+0` | `u32`: **identificador do efeito dentro do bloco** (`1B` Gate, `00` COMP, `02` Green OD…) | **verificado no código**: `FUN_00019768` devolve `*(u32*)rec` e `FUN_00019782` procura o índice cujo `rec[0]` é igual a um id dado |
-| `+1..+3` | restante do id | o byte `+3` é um código de grupo estável por bloco: `03` DST, `07` AMP, `01` EQ, `04` MOD, `0B` DLY, `0C` RVB, `0A` bloco 4, `0F` bloco 9; em PRE aparece `00`, `01` e `05`. Não é o número do bloco (que vem do índice da tabela) |
-| `+4` | `u32`, `FFFFFFFF` na maioria; nos amps `0100000A`, `1600000A`… | há um getter (`FUN_000197ac`, devolve `-1` se não há registro); **significado desconhecido** (nos amps pode ser um cab associado, só hipótese) |
-| `+8` | `u8` **número de parâmetros**, seguido de `FF FF FF` | **verificado no código** (`FUN_000197bc`, os laços de parâmetros e o cálculo do pool usam `rec[8]`) e nos dados (73 de 90) |
-| `+9` | `u8` **flag enviada ao DSP** (`FUN_00019774` → `FUN_000466fe`) | **verificado**: vale `FF` em 83 efeitos e `00` nos 10 de reverb (bloco 8). O doc do OpenGP5 (GP-5) diz que um valor errado trava o DSP |
-| `+12` | `u16` offset do **nome** no pool (sempre 0) | **verificado no código** (`FUN_000197ca`) |
-| `+14` | `u16` **offset da categoria** no pool de textos; 0 = sem categoria | verificado nos dados (68 de 90) |
+| `+0` | `u32`: **effect identifier within the block** (`1B` Gate, `00` COMP, `02` Green OD…) | **verified in code**: `FUN_00019768` returns `*(u32*)rec` and `FUN_00019782` searches for the index whose `rec[0]` equals a given id |
+| `+1..+3` | rest of the id | byte `+3` is a group code stable per block: `03` DST, `07` AMP, `01` EQ, `04` MOD, `0B` DLY, `0C` RVB, `0A` block 4, `0F` block 9; in PRE `00`, `01` and `05` appear. It is not the block number (which comes from the table index) |
+| `+4` | `u32`, `FFFFFFFF` in most; in the amps `0100000A`, `1600000A`… | there is a getter (`FUN_000197ac`, returns `-1` if there is no record); **meaning unknown** (in the amps it may be an associated cab, hypothesis only) |
+| `+8` | `u8` **parameter count**, followed by `FF FF FF` | **verified in code** (`FUN_000197bc`, the parameter loops and pool calculation use `rec[8]`) and in the data (73 of 90) |
+| `+9` | `u8` **flag sent to the DSP** (`FUN_00019774` → `FUN_000466fe`) | **verified**: it is `FF` in 83 effects and `00` in the 10 reverbs (block 8). The OpenGP5 doc (GP-5) says a wrong value locks up the DSP |
+| `+12` | `u16` **name** offset in the pool (always 0) | **verified in code** (`FUN_000197ca`) |
+| `+14` | `u16` **category** offset in the text pool; 0 = no category | verified in the data (68 of 90) |
 
-Cada parâmetro: o `u16` em `+2` é o **offset do nome do parâmetro no pool de textos** (verificado em 76 dos 90 com texto), não um identificador de parâmetro. Os 4 bytes finais do parâmetro continuam como descritos acima.
+Each parameter: the `u16` at `+2` is the **parameter name offset in the text pool** (verified in 76 of the 90 with text), not a parameter identifier. The final 4 bytes of the parameter remain as described above.
 
-**Parser definitivo:** `tools/parse_lib65.py` lê a biblioteca pela estrutura que o próprio app usa (seção 4.2) e acha **93 efeitos** em 10 blocos, sem erros de contagem: NR 1, PRE 12, DST 10, AMP 32, bloco 4 (CAB) 1, EQ 5, MOD 11, DLY 10, RVB 10, bloco 9 ("Empty", categoria `Tone Clone`) 1. O parser antigo por padrão de bytes (`parse_sec65.py`, 95 registros aproximados) fica superado. Parâmetros cujo offset de nome cai no preenchimento são parâmetros sem nome (ex.: o 3º de `Detune`, o 2º de `Sora Fuzz`).
+**Definitive parser:** `tools/parse_lib65.py` reads the library using the structure the app itself uses (section 4.2) and finds **93 effects** in 10 blocks, with no count errors: NR 1, PRE 12, DST 10, AMP 32, block 4 (CAB) 1, EQ 5, MOD 11, DLY 10, RVB 10, block 9 ("Empty", category `Tone Clone`) 1. The old byte-pattern parser (`parse_sec65.py`, ~95 approximate records) is superseded. Parameters whose name offset falls in the padding are unnamed parameters (e.g. the 3rd of `Detune`, the 2nd of `Sora Fuzz`).
 
-Amostra de efeitos do bloco de drive e pré: `Green OD`, `Yellow OD`, `Super OD`, `SM Dist`, `Plustortion`, `La Charger`, `Darktale`, `Sora Fuzz`, `Red Haze`; amps `Tweedy`, `Bellman 59N`, `Dark Twin`, `UK 45`, `Dizz VH`, `Eagle 120`, `Mess DualV`, `Classic Bass`; `AC Pre1/2`; EQs `Guitar EQ 1/2`, `Bass EQ 1/2`.
+Sample effects from the drive and pre blocks: `Green OD`, `Yellow OD`, `Super OD`, `SM Dist`, `Plustortion`, `La Charger`, `Darktale`, `Sora Fuzz`, `Red Haze`; amps `Tweedy`, `Bellman 59N`, `Dark Twin`, `UK 45`, `Dizz VH`, `Eagle 120`, `Mess DualV`, `Classic Bass`; `AC Pre1/2`; EQs `Guitar EQ 1/2`, `Bass EQ 1/2`.
 
 
-### 4.2 Como o app lê a biblioteca (decompilação no Ghidra, análise)
+### 4.2 How the app reads the library (Ghidra decompilation, analysis)
 
-Endereços da CPU (= `0x10000` + offset do arquivo). Scripts em `tools/ghidra/` (`Xrefs.java`, `Decomp.java`), saídas em `work/decomp*.c`.
+CPU addresses (= `0x10000` + file offset). Scripts in `tools/ghidra/` (`Xrefs.java`, `Decomp.java`), outputs in `work/decomp*.c`.
 
-- **A biblioteca de efeitos está em flash `0x1A0000`** (= seção `0x65` + `0x10000`), acessada por XIP. A área `0x190000` guarda os presets de fábrica; `0x1D0000`–`0x1D2000` é a configuração global (`FUN_00049a72`).
-- **Carga no boot:** a tarefa principal `FUN_0004beae` chama **`FUN_000196d8(0x1a0000)`** (`sethi $r0,#0x1a0` em `0x4C01E`, chamada em `0x4C02A`) e logo depois `FUN_00049ac8` (config global). **Esse é o ponto "depois da biblioteca de fábrica e antes do primeiro preset" que o `spec/10` pede.**
-- `FUN_000196d8` aloca em RAM (`FUN_000196a8`, `malloc`) uma cópia de **0x3C bytes do cabeçalho** (guardada na global `gp-0xC8C4`) e, para cada um de **no máximo 10 blocos** (o byte `+0x13` do cabeçalho vale `0x0B`, e o código limita a 10), 8 bytes com a **contagem** de efeitos do bloco e mais uma palavra (globais `gp-0x35FC + 4*bloco`). Se o `malloc` falha, a biblioteca fica desligada (retorna 1).
-- **Estrutura em flash**, relativa a `0x1A0000`:
-  - `+0x04`, `+0x08`, `+0x0C`: `0x3DF4`, `0x3C0C`, `0x3C0C` (tamanhos; significado não confirmado)
-  - `+0x13`: número de blocos (11)
-  - `+0x14 + 4*bloco`: offset da tabela do bloco
-  - tabela do bloco: `u32` contagem, depois `contagem` offsets `u32` de registro (relativos a `0x1A0000`)
-  - registro: o cabeçalho de 16 bytes e os parâmetros descritos na seção 4.1, mais o pool de textos
-  - Contagens verificadas: bloco 0 tem 1 efeito (`Gate`), bloco 1 tem 12, bloco 2 tem 10.
-- **Getter único: `FUN_0001966a(bloco, índice)`** devolve `0x1A0000 + offset` do registro, ou 0 se a biblioteca não carregou, se o bloco é inválido (`>= cabeçalho[0x13]`); se o índice passa da contagem, usa o índice 0 em vez de recusar. **Todos** os leitores dos blocos de efeito passam por ele. Seus 11 chamadores são os getters de: id (`19768`), byte `+9` (`19774`), busca de índice por id (`19782`), campo `+4` (`197ac`), número de parâmetros (`197bc`), nome da categoria/efeito (`197ca`), nome de parâmetro (`1982e`), posição do parâmetro (`198a2`), busca por posição (`198c4`), e cópia de mínimo/máximo/passo/padrão e bytes (`1991e`). Os usuários estão em `0x439B6`–`0x45xxx` e `0x4557E` (UI, carga de preset), com um despachante `FUN_00043a02`/`00043a44`.
-- **Blocos 4 (CAB) e 9 não usam essa biblioteca:** os despachantes desviam para tabelas em RAM com 0x48 bytes por entrada (`FUN_000199b0`, até 41 entradas; `FUN_00019d62`, até 80 entradas).
-- Os registros são lidos **direto da flash** (ponteiro devolvido pelo getter), não copiados para RAM.
+- **The effect library is in flash `0x1A0000`** (= section `0x65` + `0x10000`), accessed by XIP. The `0x190000` area holds the factory presets; `0x1D0000`–`0x1D2000` is the global configuration (`FUN_00049a72`).
+- **Load at boot:** the main task `FUN_0004beae` calls **`FUN_000196d8(0x1a0000)`** (`sethi $r0,#0x1a0` at `0x4C01E`, call at `0x4C02A`) and right after that `FUN_00049ac8` (global config). **This is the "after the factory library and before the first preset" point that `spec/10` asks for.**
+- `FUN_000196d8` allocates in RAM (`FUN_000196a8`, `malloc`) a copy of **0x3C bytes of the header** (stored in the global `gp-0xC8C4`) and, for each of **at most 10 blocks** (byte `+0x13` of the header is `0x0B`, and the code caps it at 10), 8 bytes with the block's effect **count** plus one more word (globals `gp-0x35FC + 4*block`). If `malloc` fails, the library is disabled (returns 1).
+- **Structure in flash**, relative to `0x1A0000`:
+  - `+0x04`, `+0x08`, `+0x0C`: `0x3DF4`, `0x3C0C`, `0x3C0C` (sizes; meaning not confirmed)
+  - `+0x13`: number of blocks (11)
+  - `+0x14 + 4*block`: offset of the block table
+  - block table: `u32` count, then `count` `u32` record offsets (relative to `0x1A0000`)
+  - record: the 16-byte header and the parameters described in section 4.1, plus the text pool
+  - Verified counts: block 0 has 1 effect (`Gate`), block 1 has 12, block 2 has 10.
+- **Single getter: `FUN_0001966a(block, index)`** returns `0x1A0000 + offset` of the record, or 0 if the library did not load, if the block is invalid (`>= header[0x13]`); if the index exceeds the count, it uses index 0 instead of refusing. **All** readers of the effect blocks go through it. Its 11 callers are the getters for: id (`19768`), byte `+9` (`19774`), index lookup by id (`19782`), field `+4` (`197ac`), parameter count (`197bc`), category/effect name (`197ca`), parameter name (`1982e`), parameter position (`198a2`), lookup by position (`198c4`), and copy of min/max/step/default and bytes (`1991e`). The users are at `0x439B6`–`0x45xxx` and `0x4557E` (UI, preset load), with a dispatcher `FUN_00043a02`/`00043a44`.
+- **Blocks 4 (CAB) and 9 do not use that library:** the dispatchers branch to tables in RAM with 0x48 bytes per entry (`FUN_000199b0`, up to 41 entries; `FUN_00019d62`, up to 80 entries).
+- Records are read **straight from flash** (pointer returned by the getter), not copied to RAM.
 
-Implicações para o VFX (`spec/10`):
-1. **Lista única e um ponto de leitura:** estender a biblioteca exige só que o getter e as contagens enxerguem os efeitos novos. Como os offsets dos registros são `u32` relativos a `0x1A0000`, um registro novo pode ficar em **qualquer endereço de flash alcançável a partir dessa base**, e a tabela de um bloco pode ser reapontada.
-2. O limite de **10 blocos** e as **contagens copiadas para RAM no boot** significam que as contagens novas têm de estar corretas antes de `FUN_000196d8` ou ser corrigidas depois (a cópia em RAM é o que a verificação de índice usa).
-3. O ponto de gancho natural é a chamada em `0x4C02A`: o argumento `0x1A0000` pode ser trocado por um cabeçalho montado (cópia da biblioteca de fábrica com os efeitos VFX anexados), e um passo antes disso valida e carrega os slots VFX.
-4. **O identificador que o preset guarda é `rec[0]` (u32), não a posição**, o que casa com o requisito de presets por identificador. Falta provar como o **preset** guarda a referência (por id ou por índice) e como o id chega ao DSP.
+Implications for VFX (`spec/10`):
+1. **Single list and single read point:** extending the library only requires the getter and the counts to see the new effects. Since the record offsets are `u32` relative to `0x1A0000`, a new record can sit at **any flash address reachable from that base**, and a block's table can be repointed.
+2. The **10-block** limit and the **counts copied to RAM at boot** mean the new counts must be correct before `FUN_000196d8` or be fixed afterwards (the RAM copy is what the index check uses).
+3. The natural hook point is the call at `0x4C02A`: the `0x1A0000` argument can be swapped for an assembled header (a copy of the factory library with the VFX effects appended), and a step before that validates and loads the VFX slots.
+4. **The identifier the preset stores is `rec[0]` (u32), not the position**, which matches the requirement for presets by identifier. What remains to be proven is how the **preset** stores the reference (by id or by index) and how the id reaches the DSP.
 
-### 4.3 Presets: referenciam o efeito por **id** (verificado em 3 presets)
+### 4.3 Presets: they reference the effect by **id** (verified in 3 presets)
 
-Cada slot de preset (0x400 bytes a partir de `0x190000`, 55 válidos):
+Each preset slot (0x400 bytes starting at `0x190000`, 55 valid):
 
-| Offset | Campo |
+| Offset | Field |
 |---|---|
-| `+0x00` | `A5 5A` assinatura, `01 00`, `FF FF`, `A6 01` (tamanho 0x1A6) |
-| `+0x0A` | nome (ASCII, até 0x0B bytes) |
-| `+0x18` | `u16` que muda por preset (`01BD`, `01BF`…): provável soma de verificação, não confirmado |
-| `+0x1C` | ordem da cadeia: 10 bytes (`00 01 02 09 03 04 05 06 07 08`) |
-| `+0x26 + 4*bloco` | **id `u32` do efeito do bloco** (`+0x26` NR = `0x1B`, `+0x2A` PRE, `+0x2E` DST, `+0x32` AMP, `+0x36` CAB, `+0x3A` EQ, `+0x3E` MOD, `+0x42` DLY, `+0x46` RVB, `+0x4A` bloco 9) |
-| depois | valores dos parâmetros em floats (8 por bloco) |
+| `+0x00` | `A5 5A` signature, `01 00`, `FF FF`, `A6 01` (size 0x1A6) |
+| `+0x0A` | name (ASCII, up to 0x0B bytes) |
+| `+0x18` | `u16` that changes per preset (`01BD`, `01BF`…): likely a checksum, not confirmed |
+| `+0x1C` | chain order: 10 bytes (`00 01 02 09 03 04 05 06 07 08`) |
+| `+0x26 + 4*block` | **`u32` id of the block's effect** (`+0x26` NR = `0x1B`, `+0x2A` PRE, `+0x2E` DST, `+0x32` AMP, `+0x36` CAB, `+0x3A` EQ, `+0x3E` MOD, `+0x42` DLY, `+0x46` RVB, `+0x4A` block 9) |
+| after that | parameter values as floats (8 per block) |
 
-Conferido contra a biblioteca nos presets `GreatPedal`, `Neo Soul` e `Star Night`: todos os ids resolvem para efeitos existentes (`Green OD`, `Mess DualV`, `Guitar EQ 2`, `B-Chorus`, `Ping Pong`, `Plate`…). **Isso atende ao requisito do VFX de guardar o identificador e não a posição.**
+Checked against the library in the presets `GreatPedal`, `Neo Soul` and `Star Night`: every id resolves to an existing effect (`Green OD`, `Mess DualV`, `Guitar EQ 2`, `B-Chorus`, `Ping Pong`, `Plate`…). **This meets the VFX requirement to store the identifier and not the position.**
 
-**Efeito ausente:** ao carregar, o app traduz id → índice com `FUN_00019782`, que percorre os efeitos do bloco e, **se não acha o id, devolve 0, ou seja, seleciona o primeiro efeito do bloco** (`Green OD`, `COMP`, `Tweedy`…). Isso **não** reproduz o comportamento exigido pelo `spec/10` ("o bloco deve passar o sinal"), então exigiria patch. Pior: ao salvar o preset de novo, o id original se perde.
+**Missing effect:** when loading, the app translates id → index with `FUN_00019782`, which walks the block's effects and, **if it does not find the id, returns 0, that is, selects the first effect in the block** (`Green OD`, `COMP`, `Tweedy`…). This does **not** reproduce the behavior required by `spec/10` ("the block must pass the signal"), so it would require a patch. Worse: when saving the preset again, the original id is lost.
 
-### 4.4 Quem lê e quem grava a flash `0x176000`–`0x1BCFFF` (Ghidra, só análise)
+### 4.4 Who reads and who writes flash `0x176000`–`0x1BCFFF` (Ghidra, analysis only)
 
-Método: todos os `sethi` com valor em `0x190`–`0x1DF` na desmontagem do app (17), mais a decompilação do app inteiro (`tools/ghidra/DecompRange.java` → `work/app_all.c`, 6.130 funções), seguindo todos os chamadores da leitura de flash `FUN_00010f9e(endereço, destino, tamanho, …)`, da gravação `FUN_00011160(endereço, origem, tamanho, …)` e do apagamento de setor `FUN_000114be(1, setor, …)` (setor de 4 KB).
+Method: all `sethi` with a value in `0x190`–`0x1DF` in the app disassembly (17), plus full-app decompilation (`tools/ghidra/DecompRange.java` → `work/app_all.c`, 6,130 functions), following all callers of flash read `FUN_00010f9e(address, dst, size, …)`, write `FUN_00011160(address, src, size, …)` and sector erase `FUN_000114be(1, sector, …)` (4 KB sector).
 
-**Leitores:**
+**Readers:**
 
-| Região | Quem | Como |
+| Region | Who | How |
 |---|---|---|
-| `0x1A0000`–`0x1A3DF3` biblioteca | `FUN_000196d8` (boot) e o getter `FUN_0001966a` (4.2) | XIP, endereço montado com `sethi #0x1a0` (3 lugares) |
-| **presets** | `FUN_0004972e(buf, slot, 0x1AA)` → `FUN_00010f9e((slot + 0x5DC) * 0x400, …)` | **slot 0–99 = usuário** em `0x177000 + slot*0x400` (até `0x18FFFF`); `FUN_00043fa6` tenta o slot do usuário, depois **`slot + 100` = fábrica em `0x190000 + n*0x400`**, e por fim monta um preset padrão. Só aceita o dado se começar com `A5 5A` (`u16` `0x5AA5`). Como `n` vai até 99, **a leitura de fábrica alcança `0x190000`–`0x1A8FFF`**, passando por cima da biblioteca e de `0x1A3E00`–`0x1A8FFF`. A assinatura impede que a biblioteca (começa com `FF FF`) vire preset. Os chamadores são `FUN_00041edc`, `FUN_00042a26` (handlers do protocolo do PC) e `FUN_00043fa6`. |
-| `0x1B0000`–`0x1B0111` | `FUN_000491fe` → `FUN_0001786c(0x1B0000)` | tabela `[contagem=10][offsets]`; ligada à tarefa de áudio de 64 amostras `FUN_0004933e` (provável bateria/metrônomo, não confirmado) |
-| `0x1B8000`–`0x1BCFFF` | `FUN_000491fe` → `FUN_00017a16(0x1B8000)` | `[contagem=4][offsets][tamanhos]`, 4 blocos de dados (provavelmente sons) |
-| `0x176000` | `FUN_00049716` (grava), setor 0x176 (apaga) | registro de 1 setor, conteúdo não decifrado |
+| `0x1A0000`–`0x1A3DF3` library | `FUN_000196d8` (boot) and getter `FUN_0001966a` (4.2) | XIP, address built with `sethi #0x1a0` (3 places) |
+| **presets** | `FUN_0004972e(buf, slot, 0x1AA)` → `FUN_00010f9e((slot + 0x5DC) * 0x400, …)` | **slots 0–99 = user** at `0x177000 + slot*0x400` (up to `0x18FFFF`); `FUN_00043fa6` tries the user slot, then **`slot + 100` = factory at `0x190000 + n*0x400`**, and finally assembles a default preset. It accepts the data only if it starts with `A5 5A` (`u16` `0x5AA5`). Since `n` goes up to 99, **the factory read reaches `0x190000`–`0x1A8FFF`**, running over the library and `0x1A3E00`–`0x1A8FFF`. The signature prevents the library (which starts with `FF FF`) from becoming a preset. The callers are `FUN_00041edc`, `FUN_00042a26` (PC protocol handlers) and `FUN_00043fa6`. |
+| `0x1B0000`–`0x1B0111` | `FUN_000491fe` → `FUN_0001786c(0x1B0000)` | table `[count=10][offsets]`; tied to the 64-sample audio task `FUN_0004933e` (likely drums/metronome, not confirmed) |
+| `0x1B8000`–`0x1BCFFF` | `FUN_000491fe` → `FUN_00017a16(0x1B8000)` | `[count=4][offsets][sizes]`, 4 data blocks (probably sounds) |
+| `0x176000` | `FUN_00049716` (writes), sector 0x176 (erases) | 1-sector record, contents not deciphered |
 
-O `sethi #0x1b7` em `0x17394` é a constante 1.800.000 (tempo-limite), não endereço; o `sethi #0x196` em `0x6F540` está em código de cálculo, não é acesso à flash.
+The `sethi #0x1b7` at `0x17394` is the constant 1,800,000 (time limit), not an address; the `sethi #0x196` at `0x6F540` is in calculation code, not a flash access.
 
-**Gravadores (todos os chamadores de `FUN_00011160` e `FUN_000114be`):** presets do usuário `0x177000`–`0x18FFFF` (`FUN_000496b4`/`FUN_000496de`, **faixa conferida**); setor `0x176000`; configuração global `0x1D0000`/`0x1D1000` (alternância) e `0x1D2000`–`0x1DEFFF`; Bluetooth `0x1F3000`–`0x1FAFFF` (BP info), `0x1FB000`–`0x1FDFFF`, `0x1FF000`. Exceção: `FUN_00051924` regrava um setor de 4 KB **em endereço arbitrário** (lê o setor, troca até 32 bytes do início, apaga e regrava), acionada pelo comando `0x11` de um interpretador de quadros `A5 5A … 16` (`FUN_00054416` → `FUN_000540d6` → `FUN_00051a3a`). Esse interpretador só recebe **blobs embutidos no firmware** (tabela de "parâmetros de efeito de áudio" do SDK em `0x142D38`, escolhida por `FUN_0004e846`), não mensagens de fora; não verifiquei se algum blob contém o comando `0x11`.
+**Writers (all callers of `FUN_00011160` and `FUN_000114be`):** user presets `0x177000`–`0x18FFFF` (`FUN_000496b4`/`FUN_000496de`, **range checked**); sector `0x176000`; global configuration `0x1D0000`/`0x1D1000` (alternating) and `0x1D2000`–`0x1DEFFF`; Bluetooth `0x1F3000`–`0x1FAFFF` (BP info), `0x1FB000`–`0x1FDFFF`, `0x1FF000`. Exception: `FUN_00051924` rewrites a 4 KB sector **at an arbitrary address** (reads the sector, swaps up to 32 bytes at the start, erases and rewrites), triggered by command `0x11` of a frame interpreter `A5 5A … 16` (`FUN_00054416` → `FUN_000540d6` → `FUN_00051a3a`). That interpreter only receives **blobs embedded in the firmware** (SDK "audio effect parameters" table at `0x142D38`, chosen by `FUN_0004e846`), not messages from outside; I did not check whether any blob contains command `0x11`.
 
-**Conclusões:**
-1. **Nada no app grava `0x190000`–`0x1BCFFF`.** Só o atualizador escreve ali. Uma área VFX nessa faixa só seria alterada por uma atualização de firmware que inclua a seção `0x65` (essa atualização a apagaria).
-2. **Área apagada usável, com cuidado:** `0x1A9000`–`0x1AFFFF` (28 KB) e `0x1B0200`–`0x1B7FFF` (31,5 KB) não são lidas por ninguém. `0x1A3E00`–`0x1A8FFF` é lida como preset de fábrica nos limites de 0x400: qualquer dado VFX ali **não pode ter `A5 5A` no início de um bloco de 0x400**. A regra da `LESSONS.md` continua: "sem referência" não prova "livre"; falta o *canary* no pedal.
-3. Para gravar slots VFX em tempo de execução, o app já tem gravação e apagamento de setor, mas as regiões graváveis hoje são usuário/configuração/Bluetooth. Usar `0x1A9000`+ exige um gravador novo (ou o mesmo `FUN_00011160`) com faixa própria conferida.
+**Conclusions:**
+1. **Nothing in the app writes `0x190000`–`0x1BCFFF`.** Only the updater writes there. A VFX area in that range would only be changed by a firmware update that includes section `0x65` (such an update would erase it).
+2. **Usable erased area, with care:** `0x1A9000`–`0x1AFFFF` (28 KB) and `0x1B0200`–`0x1B7FFF` (31.5 KB) are not read by anyone. `0x1A3E00`–`0x1A8FFF` is read as a factory preset at 0x400 boundaries: any VFX data there **cannot have `A5 5A` at the start of a 0x400 block**. The `LESSONS.md` rule still applies: "no reference" does not prove "free"; the *canary* on the pedal is missing.
+3. To write VFX slots at runtime, the app already has sector write and erase, but the writable regions today are user/config/Bluetooth. Using `0x1A9000`+ requires a new writer (or the same `FUN_00011160`) with its own checked range.
 
-### 4.5 Id → índice, salvamento e efeito ausente (Ghidra + objdump, só análise)
+### 4.5 Id → index, saving and missing effect (Ghidra + objdump, analysis only)
 
-**Estado do preset ativo em RAM** (relativo a `gp`): buffer do preset (0x1AA bytes, mesmo formato da flash) em `gp-0xFAB`; portanto os ids por bloco ficam em **`gp-0xF85 + 4*bloco`** (= `gp-0x1010+0x8B`). O índice escolhido por bloco é um **vetor `u8` separado em `gp-0xD5A + bloco`** (`gp-0x1010+0x2B6`). Número do slot ativo em `gp-0x1008`.
+**State of the active preset in RAM** (relative to `gp`): preset buffer (0x1AA bytes, same format as flash) at `gp-0xFAB`; therefore the per-block ids are at **`gp-0xF85 + 4*block`** (= `gp-0x1010+0x8B`). The index chosen per block is a **separate `u8` vector at `gp-0xD5A + block`** (`gp-0x1010+0x2B6`). Active slot number at `gp-0x1008`.
 
-**Tradução id → índice:** só `FUN_000439dc(bloco, id)` (blocos 4 e 9 têm funções próprias, os demais vão a `FUN_00019782`). É chamada logo depois de cada carga de preset, num laço sobre os 10 blocos que grava o vetor de índices: `FUN_000442f2` (fábrica/restauração), `FUN_00044e92` (início), `FUN_0004509a`, `FUN_00045102` (troca de preset, limite 99) e `FUN_00046bf4` (protocolo, `0x430B8`).
+**id → index translation:** only `FUN_000439dc(block, id)` (blocks 4 and 9 have their own functions; the rest go to `FUN_00019782`). It is called right after each preset load, in a loop over the 10 blocks that writes the index vector: `FUN_000442f2` (factory/restore), `FUN_00044e92` (startup), `FUN_0004509a`, `FUN_00045102` (preset change, limit 99) and `FUN_00046bf4` (protocol, `0x430B8`).
 
-**O id não é regravado a partir do índice**, a não ser quando o usuário escolhe outro efeito: o único escritor da área de ids encontrado é `FUN_00045396` (chamado por `FUN_000453d0`, seleção de efeito), que grava `índice` e `id = rec[0]`. **Salvar grava o buffer como está:** `FUN_00045966(slot, nome)` → `FUN_0004468a` → `FUN_00049772` → `FUN_0004965a` (lê o setor de 4 KB, troca os 0x400 do slot com `memcpy` do buffer `gp-0xFAB`) e a tarefa `FUN_000498a6` apaga e regrava (`FUN_000496de`/`FUN_000496b4`, faixa `0x177000`–`0x18FFFF`). Os outros dois chamadores de `FUN_0004468a` (protocolo do PC, restauração de fábrica) gravam buffers recebidos ou de fábrica. **Conclusão: um id desconhecido sobrevive a carregar e salvar o preset**; só se perde se o usuário trocar o efeito do bloco. Os valores dos 8 parâmetros do bloco também ficam intactos (só são trocados pelos padrões na seleção de efeito, `FUN_000198f2` em `FUN_000453d0`; a limitação à faixa em `FUN_0004557e` só ocorre ao girar o botão).
+**The id is not rewritten from the index**, except when the user selects another effect: the only writer of the id area found is `FUN_00045396` (called by `FUN_000453d0`, effect selection), which writes `index` and `id = rec[0]`. **Saving writes the buffer as it is:** `FUN_00045966(slot, name)` → `FUN_0004468a` → `FUN_00049772` → `FUN_0004965a` (reads the 4 KB sector, swaps the slot's 0x400 bytes with `memcpy` from the `gp-0xFAB` buffer) and task `FUN_000498a6` erases and rewrites (`FUN_000496de`/`FUN_000496b4`, range `0x177000`–`0x18FFFF`). The other two callers of `FUN_0004468a` (PC protocol, factory restore) write received or factory buffers. **Conclusion: an unknown id survives loading and saving the preset**; it is only lost if the user changes the block's effect. The block's 8 parameter values also remain intact (they are only replaced by defaults on effect selection, `FUN_000198f2` in `FUN_000453d0`; clamping to the range in `FUN_0004557e` only happens when turning the knob).
 
-**Leitores do vetor de índices** (24 acessos): getters de parâmetros/nomes (`FUN_00043a62`, `43a80`, `43ae2`, `43afc`, `43b0e`, `43b2c`, `43ba6`, `43c20`, `43c92`), `FUN_0004557e` (botão), `FUN_00045382`/`FUN_00045744` (índice para o DSP), `FUN_000456e6`/`FUN_000456ec` (cópia dos 10 índices, assert `DataFxNowListSet`), `FUN_00045c80`. Todos passam o índice ao getter `FUN_0001966a`, que trata índice ≥ contagem como 0. **Para o DSP:** carga completa `0x0000` (`FUN_00046366`, 0x170 bytes: índices `u8` por `FUN_000475d0` → `FUN_00045382`, flags por `FUN_00045950` → `rec[9]` do efeito escolhido), seleção `0x0005` (`FUN_000466fe`, índice `u16`) e mudança de parâmetro `0x0001` (`FUN_00046750`, 0x10 bytes). **O índice é `u8`**: no máximo 255 efeitos por bloco.
+**Readers of the index vector** (24 accesses): parameter/name getters (`FUN_00043a62`, `43a80`, `43ae2`, `43afc`, `43b0e`, `43b2c`, `43ba6`, `43c20`, `43c92`), `FUN_0004557e` (knob), `FUN_00045382`/`FUN_00045744` (index to the DSP), `FUN_000456e6`/`FUN_000456ec` (copy of the 10 indices, assert `DataFxNowListSet`), `FUN_00045c80`. All of them pass the index to getter `FUN_0001966a`, which treats index ≥ count as 0. **For the DSP:** full load `0x0000` (`FUN_00046366`, 0x170 bytes: `u8` indices per `FUN_000475d0` → `FUN_00045382`, flags per `FUN_00045950` → `rec[9]` of the chosen effect), selection `0x0005` (`FUN_000466fe`, `u16` index) and parameter change `0x0001` (`FUN_00046750`, 0x10 bytes). **The index is `u8`**: at most 255 effects per block.
 
-**Desenho proposto para "efeito ausente passa o sinal"** (não implementado nem testado):
-1. O gancho de boot (seção 4.2, passo 2 do plano) acrescenta, **no fim da lista de cada bloco VFX** (0, 1, 2, 3, 5, 6, 7, 8), um registro "ausente": id reservado, `rec[9] = FF` (sem blob do bloco 10), **1 parâmetro** (todos os 93 de fábrica têm ≥ 1; zero parâmetros é um caso que a UI nunca viu, ver lição "The UI assumes…").
-2. **Patch em `FUN_00019782`**: no caminho "não achou", devolver `contagem − 1` (o registro "ausente") em vez de 0. Bytes: CPU `0x197A6` (arquivo `sec_62.bin` `0x97A6`), original **`84 C0`** (`movi55 $r6,#0`), novo **`9F B9`** (`subi333 $r6,$r7,#1`; `$r7` = contagem devolvida por `FUN_00019746`). Montado com `nds32le-elf-as`. Com contagem 0 (biblioteca não carregada) o resultado é `0xFF`, e o getter já devolve 0 nesse estado.
-3. **No DSP**, o mesmo índice precisa existir: um módulo "ausente" por bloco, último da lista, cujo `process` retorna sem tocar o buffer (o processamento é no lugar, então o sinal passa), dados de tamanho 0. Sem esse patch o DSP trocaria o índice por 0 (seção 5.2).
-4. O id original continua no buffer do preset; quando o efeito volta a ser instalado, `FUN_00019782` o encontra de novo. Limitações: o registro "ausente" aparece na lista de seleção do bloco (escolhê-lo grava o id reservado); a ordem app/DSP tem de ser idêntica (ver seção 4.6).
+**Proposed design for "missing effect passes the signal"** (not implemented or tested):
+1. The boot hook (section 4.2, plan step 2) appends, **at the end of each VFX block's list** (0, 1, 2, 3, 5, 6, 7, 8), a "missing" record: reserved id, `rec[9] = FF` (no block-10 blob), **1 parameter** (all 93 factory effects have ≥ 1; zero parameters is a case the UI has never seen, see lesson "The UI assumes…").
+2. **Patch in `FUN_00019782`**: on the "not found" path, return `count − 1` (the "missing" record) instead of 0. Bytes: CPU `0x197A6` (file `sec_62.bin` `0x97A6`), original **`84 C0`** (`movi55 $r6,#0`), new **`9F B9`** (`subi333 $r6,$r7,#1`; `$r7` = count returned by `FUN_00019746`). Assembled with `nds32le-elf-as`. With count 0 (library not loaded) the result is `0xFF`, and the getter already returns 0 in that state.
+3. **In the DSP**, the same index must exist: a "missing" module per block, last in the list, whose `process` returns without touching the buffer (processing is in place, so the signal passes), with data size 0. Without this patch the DSP would replace the index with 0 (section 5.2).
+4. The original id stays in the preset buffer; when the effect is installed again, `FUN_00019782` finds it again. Limitations: the "missing" record appears in the block's selection list (choosing it writes the reserved id); the app/DSP order must be identical (see section 4.6).
 
-**Ordem no boot (a confirmar):** a tarefa principal chama `FUN_000196d8` em `0x4C02A`; a carga do preset inicial `FUN_00044e92` vem de `FUN_00046c60`, chamada por `FUN_00027af0` (outra tarefa, provavelmente a GUI). Falta provar que a GUI só carrega o preset depois do gancho (no original, depois de `FUN_000196d8`).
+**Boot order (to be confirmed):** the main task calls `FUN_000196d8` at `0x4C02A`; the initial preset load `FUN_00044e92` comes from `FUN_00046c60`, called by `FUN_00027af0` (another task, probably the GUI). It remains to be proven that the GUI loads the preset only after the hook (in the original, after `FUN_000196d8`).
 
-### 4.6 Espaço para código novo no app (só análise)
+### 4.6 Room for new code in the app (analysis only)
 
-- **Não há área livre dentro de `sec_62`**: nenhuma sequência de `FF` ≥ 1 KB; as de `00` (≤ 0x640) estão no meio de dados.
-- O fim da seção (`0x16B540`–`0x16C6BF`, 0x1180 bytes) é a **imagem de `.data`**, copiada para RAM no início por `memcpy(gp-0xDD58, 0x16B540, 0x1180)` (`0x47C90`), com tamanho fixo. Logo, **código anexado depois de `0x16C6C0` não altera essa cópia**.
-- Até o registro em `0x176000` sobram **0x9940 bytes (≈ 38 KB)**. Nenhum `sethi` do app aponta para `0x16C`–`0x175` (os `#0x168`/`#0x16B` são strings e a cópia de `.data`, dentro da seção). Crescer a seção `0x62` exige refazer o HTFW (tamanho, CRC, recompressão ou flag 0: risco R1).
-- Alternativa: o trecho apagado `0x1A9000`–`0x1AFFFF`, dentro da seção `0x65` (não muda o tamanho de nenhuma seção, mas o *canary* continua pendente).
-- RAM do gancho: as listas podem vir do `malloc` do próprio app (`FUN_0005cfc8`, já usado por `FUN_000196a8`). Como o getter soma `0x1A0000` a offsets `u32`, um registro ou tabela em RAM é alcançado com `offset = endereço − 0x1A0000` (aritmética módulo 2³²): **o getter não precisa de patch**, basta reapontar `cabeçalho[0x14 + 4*bloco]` na cópia em RAM (`gp-0xC8C4`) e atualizar a contagem em `*(gp-0x35FC)[bloco]`.
+- **There is no free area inside `sec_62`**: no run of `FF` ≥ 1 KB; the runs of `00` (≤ 0x640) are in the middle of data.
+- The end of the section (`0x16B540`–`0x16C6BF`, 0x1180 bytes) is the **`.data` image**, copied to RAM at startup by `memcpy(gp-0xDD58, 0x16B540, 0x1180)` (`0x47C90`), with a fixed size. Therefore, **code appended after `0x16C6C0` does not change that copy**.
+- Up to the record at `0x176000` there are **0x9940 bytes (≈ 38 KB)** left. No app `sethi` points to `0x16C`–`0x175` (the `#0x168`/`#0x16B` are strings and the `.data` copy, inside the section). Growing section `0x62` requires redoing the HTFW (size, CRC, recompression or flag 0: risk R1).
+- Alternative: the erased stretch `0x1A9000`–`0x1AFFFF`, inside section `0x65` (does not change the size of any section, but the *canary* is still pending).
+- Hook RAM: the lists can come from the app's own `malloc` (`FUN_0005cfc8`, already used by `FUN_000196a8`). Since the getter adds `0x1A0000` to `u32` offsets, a record or table in RAM is reached with `offset = address − 0x1A0000` (arithmetic modulo 2³²): **the getter does not need a patch**, it is enough to repoint `header[0x14 + 4*block]` in the RAM copy (`gp-0xC8C4`) and update the count in `*(gp-0x35FC)[block]`.
 
-### 4.7 Partida do app com o DSP e ponto de gancho para S2 (só análise)
+### 4.7 App startup with the DSP and hook point for S2 (analysis only)
 
-**Ordem no boot (resolve a pendência de 4.5):** a tarefa principal `FUN_0004beae` chama `FUN_000196d8(0x1a0000)` (biblioteca), `FUN_00049ac8` e então `FUN_0004b376`, que inicia a tarefa do DSP/GUI (`FUN_00027fe0`/`FUN_0002800a` → `FUN_00027b74` → `FUN_00027af0`). Portanto a biblioteca já está em RAM quando essa tarefa começa.
+**Boot order (resolves the 4.5 open item):** the main task `FUN_0004beae` calls `FUN_000196d8(0x1a0000)` (library), `FUN_00049ac8` and then `FUN_0004b376`, which starts the DSP/GUI task (`FUN_00027fe0`/`FUN_0002800a` → `FUN_00027b74` → `FUN_00027af0`). Therefore the library is already in RAM when that task starts.
 
-**`FUN_00046c60`** (início da tarefa, CPU `0x46C60`): `FUN_0001996a`, `FUN_00019cd4` (zera as tabelas dos blocos 4 e 9), **`FUN_00046892`** (consulta de versão `0x6000`; listas pedidas ao DSP: `0x2002` para os ids 0–40 de cab/IR por `FUN_00046842`, e Tone Clone 0–79 por `FUN_0004685a`), **`FUN_00044e92`** (carga do preset inicial) e `FUN_00046872`. Cada consulta é síncrona: envia (`FUN_00015480`) e espera em `FUN_000467a2` → `FUN_00046bcc`, que roda o receptor até não haver resposta pendente.
+**`FUN_00046c60`** (task start, CPU `0x46C60`): `FUN_0001996a`, `FUN_00019cd4` (clears the block 4 and 9 tables), **`FUN_00046892`** (version query `0x6000`; lists requested from the DSP: `0x2002` for cab/IR ids 0–40 via `FUN_00046842`, and Tone Clone 0–79 via `FUN_0004685a`), **`FUN_00044e92`** (initial preset load) and `FUN_00046872`. Each query is synchronous: it sends (`FUN_00015480`) and waits in `FUN_000467a2` → `FUN_00046bcc`, which runs the receiver until there is no pending response.
 
-**Precedente do S2 no próprio firmware:** as tabelas em RAM dos blocos 4 e 9 (0x48 bytes por entrada, `gp-0x35D2 + 0x48*id`) são preenchidas pelas respostas do DSP (`FUN_00019c9a` para `0x2002`, `FUN_0001a052` para `0x7002`). E o envio de IR do PC ao DSP (`FUN_00019a4e`) já manda dados grandes pelo link: quadros `0x2000` de 0x1E8 bytes (0x1CC de dados), que o DSP junta e grava na própria flash. Um envio VFX (`0x1000`) pode seguir o mesmo caminho.
+**Precedent for S2 in the firmware itself:** the RAM tables of blocks 4 and 9 (0x48 bytes per entry, `gp-0x35D2 + 0x48*id`) are filled by DSP responses (`FUN_00019c9a` for `0x2002`, `FUN_0001a052` for `0x7002`). And sending an IR from the PC to the DSP (`FUN_00019a4e`) already sends large data over the link: `0x2000` frames of 0x1E8 bytes (0x1CC of data), which the DSP reassembles and writes to its own flash. A VFX send (`0x1000`) can follow the same path.
 
-**Receptor do link no app:** `FUN_00046a0a` lê o quadro em `gp-0xD30` (tamanho até 0x200: payload ≤ 0x1FC), confere CRC-8 e despacha por comando: `0x6000`, `0x4001`, `0x5002`, `0x2002`, `0x7004`, `0x7005`, `0x7002`; os demais só limpam o "pendente" (`FUN_0001573e`). ~~Uma resposta VFX nova precisa de um desvio aqui.~~ **Não precisa (seção 5.5):** o quadro fica em `gp-0xD30` depois que `FUN_000467a2` retorna, e o código novo o lê ali.
+**Link receiver in the app:** `FUN_00046a0a` reads the frame at `gp-0xD30` (size up to 0x200: payload ≤ 0x1FC), checks CRC-8 and dispatches by command: `0x6000`, `0x4001`, `0x5002`, `0x2002`, `0x7004`, `0x7005`, `0x7002`; the others only clear the "pending" flag (`FUN_0001573e`). ~~A new VFX response needs a branch here.~~ **It does not (section 5.5):** the frame stays at `gp-0xD30` after `FUN_000467a2` returns, and the new code reads it there.
 
-**Gancho proposto (não implementado):** em `0x46C6E`, trocar `jal 0x44e92` (arquivo `0x36C6E`, bytes **`49 FF F1 12`**) por `jal vfx_boot`, código novo que: pergunta ao DSP a lista VFX aceita (um registro por consulta, até "fim"), monta as listas em RAM (fábrica + VFX ordenados por id + registro "ausente", seção 4.5), reaponta a cópia do cabeçalho e as contagens, e termina saltando para `0x44E92`. Assim as listas ficam prontas antes do preset inicial, na mesma tarefa.
+**Proposed hook (not implemented):** at `0x46C6E`, replace `jal 0x44e92` (file `0x36C6E`, bytes **`49 FF F1 12`**) with `jal vfx_boot`, new code that: asks the DSP for the accepted VFX list (one record per query, until "end"), builds the lists in RAM (factory + VFX sorted by id + "missing" record, section 4.5), repoints the header copy and the counts, and ends by jumping to `0x44E92`. That way the lists are ready before the initial preset, in the same task.
 
-## 5. DSP: como o efeito é escolhido (link entre processadores)
+## 5. DSP: how the effect is chosen (link between processors)
 
-Fonte: `OpenGP5/docs/platform/valeton-dsp-link.md` (GP-5 V1.0.6, "other versions differ") e decompilação do GP-50.
+Source: `OpenGP5/docs/platform/valeton-dsp-link.md` (GP-5 V1.0.6, "other versions differ") and GP-50 decompilation.
 
-- O app envia ao DSP pelo link serial quadros `[cmd u16][len u16][campos]`. **Verificado no GP-50:** `FUN_000466fe` monta o comando **`0x0005`** (tamanho `0x28`): `u8 módulo`, `u8 flag = rec[9]` (`FUN_00045950` → `FUN_00019774`), `u16 modelo = índice do efeito no bloco` e **8 floats** (`FUN_00045944`), e envia por `FUN_00015480`. É chamado ao selecionar um efeito (`FUN_000453d0`) e de `FUN_000475d8`.
-- Segundo o doc do GP-5, a carga completa de preset (`0x0000`, `0x170` bytes) leva `model index[10]` ("posição na lista do módulo") e `flag[10]`; o DSP **ignora módulo ≥ 10** e **um `flag` errado o trava** (chama um callback ausente).
-- **Consequência central:** o DSP escolhe o algoritmo pela **posição (índice)** do efeito na lista do bloco, **não** pelo id de 32 bits. O id só existe no lado do app (biblioteca e presets). O DSP tem, portanto, uma tabela interna de algoritmos por módulo na mesma ordem da biblioteca.
-- Para um efeito VFX o app pode ficar com um índice depois do último de fábrica, mas **o DSP original não tem algoritmo para esse índice** e o comportamento é desconhecido (pode travar, ser ignorado ou tocar algo errado). Duas saídas: **(a)** patchar o DSP (seções `0x63`/`0x67`, Cortex-M4F, que ainda não foram analisadas) para despachar um índice VFX para código carregado; **(b)** processar o efeito na CPU de controle (NDS32) pelo *audio link* e deixar o módulo do DSP em bypass. A decisão da seção 5.2 de `vfx-gp50.md` depende disso.
-- Os quadros `12 44/47/48/49/4A` dos handlers em `0x140B18` (`FUN_000420xx`, `FUN_00040xxx`) são **notificações para o PC/Suite** (mesmo formato `12 xx` da consulta de estado que respondeu no pedal), não o link com o DSP.
+- The app sends frames `[cmd u16][len u16][fields]` to the DSP over the serial link. **Verified on the GP-50:** `FUN_000466fe` assembles command **`0x0005`** (size `0x28`): `u8 module`, `u8 flag = rec[9]` (`FUN_00045950` → `FUN_00019774`), `u16 model = effect index in the block` and **8 floats** (`FUN_00045944`), and sends it via `FUN_00015480`. It is called when selecting an effect (`FUN_000453d0`) and from `FUN_000475d8`.
+- According to the GP-5 doc, the full preset load (`0x0000`, `0x170` bytes) carries `model index[10]` ("position in the module list") and `flag[10]`; the DSP **ignores module ≥ 10** and **a wrong `flag` locks it up** (it calls a missing callback).
+- **Central consequence:** the DSP chooses the algorithm by the effect's **position (index)** in the block list, **not** by the 32-bit id. The id exists only on the app side (library and presets). The DSP therefore has an internal table of algorithms per module in the same order as the library.
+- For a VFX effect the app can hold an index after the last factory one, but **the original DSP has no algorithm for that index** and the behavior is unknown (it may lock up, be ignored or play something wrong). Two ways out: **(a)** patch the DSP (sections `0x63`/`0x67`, Cortex-M4F, not yet analyzed) to dispatch a VFX index to loaded code; **(b)** process the effect on the control CPU (NDS32) through the *audio link* and leave the DSP module in bypass. The decision in section 5.2 of `vfx-gp50.md` depends on this.
+- Frames `12 44/47/48/49/4A` from the handlers at `0x140B18` (`FUN_000420xx`, `FUN_00040xxx`) are **notifications to the PC/Suite** (same `12 xx` format as the state query that answered on the pedal), not the DSP link.
 
-### 5.1 Seções do DSP (Ghidra, só análise)
+### 5.1 DSP sections (Ghidra, analysis only)
 
-**`0x63` (firmware do DSP, `sec_63.bin`)**: Cortex-M4F; carregada em DSP flash `0x4000` (endereço = `0x4000` + offset). Cabeçalho de 1 KB (`V110` em `+0x08`), tabela de vetores em `0x4400` (SP `0x20005AE8`, reset `0x4C2C` Thumb), em acordo com `OpenGP5/platform/dsp/link.ld`. Importada no Ghidra (`ARM:LE:32:Cortex`, base `0x4000`): **296 funções**, 9.210 instruções. **Não contém os algoritmos de efeito** (é pequena); tem o laço de áudio, o link e utilitários (ex.: inicialização de FFT em `0xB18C`). Os endereços de tabelas de comandos que o doc do GP-5 cita (`0x8DD0`…) **não coincidem** com o GP-50 (versão diferente), como o próprio doc avisa.
+**`0x63` (DSP firmware, `sec_63.bin`)**: Cortex-M4F; loaded at DSP flash `0x4000` (address = `0x4000` + offset). 1 KB header (`V110` at `+0x08`), vector table at `0x4400` (SP `0x20005AE8`, reset `0x4C2C` Thumb), in agreement with `OpenGP5/platform/dsp/link.ld`. Imported into Ghidra (`ARM:LE:32:Cortex`, base `0x4000`): **296 functions**, 9,210 instructions. **It does not contain the effect algorithms** (it is small); it has the audio loop, the link and utilities (e.g. FFT initialization at `0xB18C`). The command table addresses cited by the GP-5 doc (`0x8DD0`…) **do not match** the GP-50 (different version), as the doc itself warns.
 
-**`0x67` (dados do DSP, `sec_67.bin`, DSP flash `0x14000`, 357.352 bytes) é a biblioteca de módulos de efeito do DSP**, com o **mesmo cabeçalho e a mesma tabela de blocos da biblioteca do app**: `0x1523`, `0x573E8` (= tamanho da seção), `0x1E8`, `FFFFFFFF`, `0x0B0001FF` (11 blocos), tabela de blocos em `+0x14` com entradas `0x40, 0x48, 0x7C, 0xA8, 0x12C, 0x134, 0x14C, 0x17C, 0x1A8, 0x1D4`, e para cada bloco `[contagem][offsets]`. **As contagens são idênticas às do app: 1, 12, 10, 32, 1, 5, 11, 10, 10, 1 = 93 módulos**, na mesma ordem, o que explica por que o app só manda ao DSP o **índice**.
+**`0x67` (DSP data, `sec_67.bin`, DSP flash `0x14000`, 357,352 bytes) is the DSP's effect module library**, with the **same header and the same block table as the app library**: `0x1523`, `0x573E8` (= section size), `0x1E8`, `FFFFFFFF`, `0x0B0001FF` (11 blocks), block table at `+0x14` with entries `0x40, 0x48, 0x7C, 0xA8, 0x12C, 0x134, 0x14C, 0x17C, 0x1A8, 0x1D4`, and for each block `[count][offsets]`. **The counts are identical to the app's: 1, 12, 10, 32, 1, 5, 11, 10, 10, 1 = 93 modules**, in the same order, which explains why the app sends the DSP only the **index**.
 
-Cada módulo é um blob com cabeçalho de `0x20`–`0x28` bytes e código Thumb-2/VFP **ligado para rodar em `0x10000000` (LARGE)**. Campos observados (`tools/parse_dsplib67.py`): `u32` tamanho do cabeçalho, `u32` tamanho do código, `u32` tamanho total (igual à distância até o próximo módulo), `u32` (0 em PRE/NR; `0x554`, `0x478`… nos drives e amps, provável tamanho de estado), depois **dois ponteiros de entrada** `0x10000xxx|1` (por ex. Gate: `0x10000021`, `0x10000091`; Green OD: `0x100038B5`, `0x10003AC9`), que parecem ser `init` e `process`. Tamanhos de módulo de 0x4B8 a 0x1CB8 bytes. O Frost reproduz esse esquema ("overlays": módulos em flash copiados para `LARGE` quando a rota os usa), o que confirma a ideia geral, mas **o Frost usa formato próprio, não o do original**.
+Each module is a blob with a `0x20`–`0x28` byte header and Thumb-2/VFP code **linked to run at `0x10000000` (LARGE)**. Observed fields (`tools/parse_dsplib67.py`): `u32` header size, `u32` code size, `u32` total size (equal to the distance to the next module), `u32` (0 in PRE/NR; `0x554`, `0x478`… in drives and amps, likely state size), then **two entry pointers** `0x10000xxx|1` (e.g. Gate: `0x10000021`, `0x10000091`; Green OD: `0x100038B5`, `0x10003AC9`), which appear to be `init` and `process`. Module sizes from 0x4B8 to 0x1CB8 bytes. Frost reproduces this scheme ("overlays": modules in flash copied to `LARGE` when the chain uses them), which confirms the general idea, but **Frost uses its own format, not the original's**.
 
-Isso é favorável ao VFX: **o DSP original já é orientado a dados**: um módulo novo no formato acima, na lista do bloco, pode ser carregado pelo mesmo caminho **sem mudar o código do DSP**, se o carregador ler contagem e offsets da flash a cada rota (e não copiá-los uma vez para uma tabela fixa) e se não houver limite embutido. **Nada disso foi provado.**
+This is favorable for VFX: **the original DSP is already data-driven**: a new module in the above format, in the block list, can be loaded by the same path **without changing the DSP code**, if the loader reads the count and offsets from flash on every chain load (and does not copy them once into a fixed table) and if there is no built-in limit. **None of this has been proven.**
 
-**Espaço livre (medido):**
-- **App:** ~~80 KB apagados em `0x1A4000`–`0x1B7FFF`~~ **Errado (corrigido na seção 4.4):** a área apagada tem dois trechos, `0x1A3E00`–`0x1AFFFF` (0xC200 bytes) e `0x1B0200`–`0x1B7FFF` (0x7E00), separados por uma tabela viva em `0x1B0000`; e `0x1B8000`–`0x1BCFFF` também tem dados. Além disso, a leitura de presets de fábrica alcança até `0x1A8FFF`.
-- **DSP:** `0x67` termina em DSP flash `0x6B3E8`; pelo doc do GP-5 a seção `0x67` pode ir até `0x114000` (início de `0x66`), o que daria **cerca de 690 KB livres**. **Não verificado no GP-50** (o tamanho real da flash do DSP e a posição de `0x66` precisam ser conferidos; `flash_hash.py` do Frost faz isso, mas só em firmware modificado).
+**Free space (measured):**
+- **App:** ~~80 KB erased at `0x1A4000`–`0x1B7FFF`~~ **Wrong (corrected in section 4.4):** the erased area has two stretches, `0x1A3E00`–`0x1AFFFF` (0xC200 bytes) and `0x1B0200`–`0x1B7FFF` (0x7E00), separated by a live table at `0x1B0000`; and `0x1B8000`–`0x1BCFFF` also has data. In addition, the factory preset read reaches up to `0x1A8FFF`.
+- **DSP:** `0x67` ends at DSP flash `0x6B3E8`; according to the GP-5 doc section `0x67` can go up to `0x114000` (start of `0x66`), which would give **about 690 KB free**. **Not verified on the GP-50** (the real DSP flash size and the position of `0x66` need to be checked; Frost's `flash_hash.py` does this, but only on modified firmware).
 
-~~O que ainda não achei: o carregador de módulos.~~ **Achado (seção 5.2).** A busca anterior falhou porque a base `0x14000` é um imediato passado como argumento (`FUN_00005274(0x14000)`), e as janelas de destino ficam numa tabela da seção `.data`, que é comprimida no `.bin` e só existe em RAM depois do *scatter-load*.
+~~What I still have not found: the module loader.~~ **Found (section 5.2).** The earlier search failed because the base `0x14000` is an immediate passed as an argument (`FUN_00005274(0x14000)`), and the destination windows are in a `.data` section table, which is compressed in the `.bin` and only exists in RAM after the *scatter-load*.
 
-### 5.2 Carregador de módulos do DSP (Ghidra + objdump, só análise)
+### 5.2 DSP module loader (Ghidra + objdump, analysis only)
 
-Endereços do DSP (= `0x4000` + offset do `sec_63.bin`). Ferramentas novas: `tools/dsp_scatter63.py` (refaz o *scatter-load* do início do DSP e grava as imagens de RAM em `work/gp50-v1.1.0/dsp_ram/`), `tools/dsp_windows67.py` (confere cada módulo contra a janela do seu bloco; saída em `work/dsp_windows.txt`), `tools/ghidra/DecompRange.java` (decompila todas as funções de uma faixa; saída em `work/dsp_all.c`).
+DSP addresses (= `0x4000` + offset in `sec_63.bin`). New tools: `tools/dsp_scatter63.py` (redoes the *scatter-load* of the DSP startup and writes the RAM images to `work/gp50-v1.1.0/dsp_ram/`), `tools/dsp_windows67.py` (checks each module against its block window; output in `work/dsp_windows.txt`), `tools/ghidra/DecompRange.java` (decompiles all functions in a range; output in `work/dsp_all.c`).
 
-**Despacho dos comandos do link.** `FUN_00006448` confere comprimento e CRC (NAK `0x13`), separa grupo (nibble alto) e índice, e chama a tabela do grupo (`tbb` em `0x6484`). Tabelas: grupo 0 em `0x98B0` (8 entradas), grupo 1 em `0x94A8` (2), grupo 2 em `0x98EC` (4), grupo 3 vazio, grupo 4 em `0x9914` (3), grupo 5 em `0x992C` (4), grupo 6 em `0x993C` (5), grupo 7 em `0x98FC` (6). Mesma organização do GP-5 V1.0.6, endereços diferentes. Grupo 0: `0x0000` → `0x572C`, `0x0001` → `0x5756`, `0x0002` → `0x578C`, `0x0003` → `0x57A8`, `0x0004` → `0x5774`, `0x0005` → `0x5744`, `0x0006` → `0x5710`, `0x0007` → `0x57D8`.
+**Link command dispatch.** `FUN_00006448` checks length and CRC (NAK `0x13`), splits group (high nibble) and index, and calls the group table (`tbb` at `0x6484`). Tables: group 0 at `0x98B0` (8 entries), group 1 at `0x94A8` (2), group 2 at `0x98EC` (4), group 3 empty, group 4 at `0x9914` (3), group 5 at `0x992C` (4), group 6 at `0x993C` (5), group 7 at `0x98FC` (6). Same organization as GP-5 V1.0.6, different addresses. Group 0: `0x0000` → `0x572C`, `0x0001` → `0x5756`, `0x0002` → `0x578C`, `0x0003` → `0x57A8`, `0x0004` → `0x5774`, `0x0005` → `0x5744`, `0x0006` → `0x5710`, `0x0007` → `0x57D8`.
 
-**Os handlers não carregam nada:** `0x0000` (`FUN_00006a3c`) e `0x0005` (`FUN_00006774`) só copiam índices, flags e parâmetros para o bloco de controle em RAM `0x20001BF4` e marcam a "ação" em `+0x2E1` = 2. Campos: índice do modelo por módulo em `+0x171+m`, flag em `+0x17B+m`, último índice carregado em `+0x196+m`, parâmetros em `+0x30+m*0x20` e `+0x1A0+m*0x20`, número de blocos da biblioteca em `+0x185`. Se o módulo está desligado (`FUN_00006600`, máscara em `+0x0A`), o `0x0005` fica guardado em `0x20001F00 + m*0x24` e é aplicado ao religar.
+**The handlers load nothing:** `0x0000` (`FUN_00006a3c`) and `0x0005` (`FUN_00006774`) only copy indices, flags and parameters to the control block in RAM `0x20001BF4` and mark the "action" at `+0x2E1` = 2. Fields: model index per module at `+0x171+m`, flag at `+0x17B+m`, last loaded index at `+0x196+m`, parameters at `+0x30+m*0x20` and `+0x1A0+m*0x20`, number of library blocks at `+0x185`. If the module is off (`FUN_00006600`, mask at `+0x0A`), the `0x0005` is saved at `0x20001F00 + m*0x24` and applied when it is turned back on.
 
-**Quem carrega:** a máquina de estados `FUN_0000f590` (código que roda em RAM; o Ghidra o mostra no endereço de carga em flash), quando a ação é 2, chama para cada módulo 0..8 (ou com o bloco 9 no lugar de AMP+CAB, quando o bloco 9 está ligado) `FUN_0000662c(m, 1)` (seleção e cópia) e `FUN_00006584(m)` (init). Antes, desliga interrupções e faz `DSB`/`ISB`. **Toda troca recarrega e reinicia a cadeia inteira.**
+**Who loads:** the state machine `FUN_0000f590` (code that runs in RAM; Ghidra shows it at the flash load address), when the action is 2, calls for each module 0..8 (or with block 9 in place of AMP+CAB, when block 9 is on) `FUN_0000662c(m, 1)` (selection and copy) and `FUN_00006584(m)` (init). Before that, it disables interrupts and does `DSB`/`ISB`. **Every change reloads and restarts the whole chain.**
 
-**Biblioteca em RAM, uma vez no boot:** `FUN_0000932c` (init) → `FUN_000065d0` → **`FUN_00005274(0x14000)`**. A biblioteca do DSP está em **DSP flash `0x14000`** (início da seção `0x67`), lida direto (XIP). Recusa se o nº de blocos (`+0x13`) for ≥ 12; copia o cabeçalho para o heap (`malloc` = `FUN_00004634`) e, para cada bloco, um vetor `[contagem][ponteiros absolutos]` também no heap. **Não há limite fixo de módulos por bloco** (só o heap). Como no app, **as contagens são lidas uma única vez no boot**: um módulo acrescentado depois só aparece se este passo rodar de novo.
+**Library in RAM, once at boot:** `FUN_0000932c` (init) → `FUN_000065d0` → **`FUN_00005274(0x14000)`**. The DSP library is in **DSP flash `0x14000`** (start of section `0x67`), read directly (XIP). It refuses if the number of blocks (`+0x13`) is ≥ 12; it copies the header to the heap (`malloc` = `FUN_00004634`) and, for each block, a `[count][absolute pointers]` vector also to the heap. **There is no fixed limit on modules per block** (only the heap). As in the app, **the counts are read only once at boot**: a module added later only appears if this step runs again.
 
-**Seleção e cópia: `FUN_00005328(bloco, índice, janela*)`:**
-- **índice ≥ contagem → usa o índice 0** (sem erro, sem passar o sinal), igual ao app;
-- zera a janela de código (`FUN_00004960(dst, cap)`) e copia `código` com o **tamanho do módulo**, **sem comparar com a capacidade da janela** (estouro possível com um módulo grande demais: o carregador VFX precisa validar isso);
-- se a janela de dados tem capacidade ≠ 0, zera e copia os dados do mesmo modo;
-- guarda o ponteiro do cabeçalho do módulo em `0x200028A8[bloco]`; depois `FUN_000053b4` chama `init` = `*(hdr+0x10)` com `(parâmetros do bloco, &tempo_da_batida_ms)`, e o laço de áudio `FUN_0000ee30` chama `process` = `*(hdr+0x14)` por meio de `FUN_000053d0`, em blocos de **64 amostras** (`local_138 = 0x40`).
-- O último bloco da biblioteca (bloco 10, 2 entradas) é especial: é copiado **cru** (o registro inteiro) para a janela "flag" do módulo. É isso que o byte `+9` do registro do app escolhe (`FUN_0000662c`: se `flag ≠ 0xFF`, carrega `bloco10[flag]`; índice fora da faixa → 0). Os reverbs usam flag 0: seu código próprio tem ≤ 0x118 bytes e o motor comum de reverb é o blob do bloco 10 (`0x10018800`). Isso explica o "flag errado trava" do doc do GP-5; **neste firmware o índice é limitado**, mas carregar o blob numa janela errada ainda pode travar (não testado).
+**Selection and copy: `FUN_00005328(block, index, window*)`:**
+- **index ≥ count → uses index 0** (no error, no signal pass-through), same as the app;
+- it clears the code window (`FUN_00004960(dst, cap)`) and copies `code` with the **module size**, **without comparing it to the window capacity** (overflow possible with too large a module: the VFX loader must validate this);
+- if the data window has capacity ≠ 0, it clears and copies the data the same way;
+- it stores the module header pointer at `0x200028A8[block]`; then `FUN_000053b4` calls `init` = `*(hdr+0x10)` with `(block parameters, &beat_ms)`, and the audio loop `FUN_0000ee30` calls `process` = `*(hdr+0x14)` through `FUN_000053d0`, in blocks of **64 samples** (`local_138 = 0x40`).
+- The last block of the library (block 10, 2 entries) is special: it is copied **raw** (the whole record) into the module's "flag" window. This is what byte `+9` of the app record selects (`FUN_0000662c`: if `flag ≠ 0xFF`, load `block10[flag]`; out-of-range index → 0). The reverbs use flag 0: their own code is ≤ 0x118 bytes and the common reverb engine is the block 10 blob (`0x10018800`). This explains the GP-5 doc's "wrong flag locks up"; **in this firmware the index is bounded**, but loading the blob into the wrong window can still lock up (not tested).
 
-**Formato do módulo (verificado nos 93):** `+0x00` offset do código, `+0x04` tamanho do código, `+0x08` offset dos dados, `+0x0C` tamanho dos dados, `+0x10` entrada `init`, `+0x14` entrada `process` (Thumb, absolutas). Tamanho total = offset dos dados + tamanho dos dados (bate com a distância ao módulo seguinte). As duas entradas caem dentro do código copiado.
+**Module format (verified in all 93):** `+0x00` code offset, `+0x04` code size, `+0x08` data offset, `+0x0C` data size, `+0x10` `init` entry, `+0x14` `process` entry (Thumb, absolute). Total size = data offset + data size (matches the distance to the next module). Both entries fall inside the copied code.
 
-**Janelas por bloco** (tabela `.data` em `0x200016F8`: 10 pares `{janela principal*, janela flag*}`, cada uma `{destino do código, capacidade, destino dos dados, capacidade}`):
+**Windows per block** (`.data` table at `0x200016F8`: 10 pairs `{main window*, flag window*}`, each `{code destination, capacity, data destination, capacity}`):
 
-| Bloco | Código (destino + capacidade) | Maior módulo de fábrica | Dados | Maior | Janela "flag" |
+| Block | Code (destination + capacity) | Largest factory module | Data | Largest | "Flag" window |
 |---|---|---|---|---|---|
 | NR | `0x10000000` + 0xC00 | 0xA60 | — | — | — |
 | PRE | `0x10000C00` + 0x2C00 | 0x1910 | — | — | — |
 | DST | `0x10003800` + 0x1000 | 0xCA4 | `0x28004000` + 0x1400 | 0x88C | — |
 | AMP | `0x10004800` + 0x2C00 | 0x291C | `0x28005400` + 0x1800 | 0x978 | — |
 | CAB | `0x10007400` + 0x1800 | 0x808 | `0x28006C00` + 0xC00 | 0x74C | — |
-| EQ | `0x10008C00` + 0x1400 | 0x1394 | `0x28007800` + 0x800 | 0x174 | `0x10009000` + 0x1000 (dentro da janela de código; sem uso hoje) |
+| EQ | `0x10008C00` + 0x1400 | 0x1394 | `0x28007800` + 0x800 | 0x174 | `0x10009000` + 0x1000 (inside the code window; unused today) |
 | MOD | `0x1000A000` + 0x2000 | 0x1020 | — | — | — |
 | DLY | `0x1000C000` + 0xC400 | 0x1110 | — | — | — |
-| RVB | `0x10018400` + 0x7000 | 0x118 | — | — | `0x10018800` + 0x6C00 (motor de reverb do bloco 10) |
-| bloco 9 | `0x10004800` + 0x4400 (= AMP+CAB) | 0x1910 | `0x28005400` + 0x2400 | 0xD2C | — |
+| RVB | `0x10018400` + 0x7000 | 0x118 | — | — | `0x10018800` + 0x6C00 (block 10 reverb engine) |
+| block 9 | `0x10004800` + 0x4400 (= AMP+CAB) | 0x1910 | `0x28005400` + 0x2400 | 0xD2C | — |
 
-As janelas de código são contíguas de `0x10000000` a `0x1001F400`; logo acima, `0x1001F400`–`0x1001FFFF` é zerado no boot e usado pelo firmware. **Um módulo é ligado para o endereço fixo da janela do seu bloco** (não é relocável); um módulo VFX teria de ser ligado do mesmo modo e caber na janela. Módulos sem janela de dados guardam estado onde? Hipóteses: depois do código, dentro da janela (DLY tem 0xC400 de janela e 0x1110 de código), ou na região externa `0x29000000` (0xD7580 bytes zerados no boot). **Não verificado.**
+The code windows are contiguous from `0x10000000` to `0x1001F400`; just above, `0x1001F400`–`0x1001FFFF` is zeroed at boot and used by the firmware. **A module is linked to the fixed address of its block's window** (it is not relocatable); a VFX module would have to be linked the same way and fit in the window. Where do modules without a data window keep state? Hypotheses: after the code, inside the window (DLY has a 0xC400 window and 0x1110 of code), or in the external region `0x29000000` (0xD7580 bytes zeroed at boot). **Not verified.**
 
-**Imagem de RAM do DSP** (tabela do *scatter-load* em `0xE684`, 5 regiões): `0xE6D4` → `0x20000000` (0x1578 bytes copiados: código que roda em RAM e *thunks*), `0xFC4C` → `0x20001578` (0x244 bytes, `.data` comprimida, algoritmo RW do compilador Arm em `0x451C`), zera `0x1001F400` (0xC00), `0x200017BC` (0x432C, `.bss`) e **`0x29000000` (0xD7580)**.
+**DSP RAM image** (*scatter-load* table at `0xE684`, 5 regions): `0xE6D4` → `0x20000000` (0x1578 bytes copied: code that runs in RAM and *thunks*), `0xFC4C` → `0x20001578` (0x244 bytes, compressed `.data`, Arm compiler RW algorithm at `0x451C`), zeroes `0x1001F400` (0xC00), `0x200017BC` (0x432C, `.bss`) and **`0x29000000` (0xD7580)**.
 
-**Mapa da flash do DSP** (de constantes do código, só análise): `0x4000` firmware (`0x63`); `0x14000` biblioteca de módulos (`0x67`, termina em `0x6B3E8`); `0x114000` (0xE000) e `0x122000` (0x36000) dados de fábrica de cabs/Tone Clone, lidos por `FUN_00007188` e `FUN_00007a68` com assinatura `0x5AA5`: é a seção **`0x66`** (0x43FE4 bytes, de `0x114000` a `0x157FE4`; o conteúdo bate: `A5 5A` em `+0` e em `+0xE000`); `0x158000` (0x78000) área do usuário, que o DSP formata se inválida (`FUN_00007480` → `FUN_00007308`), ou seja, **o DSP tem rotina própria de gravar a sua flash**. Entre `0x6B3E8` e `0x113FFF` há **≈ 675 KB sem referência** no código (isso **não** prova que estão livres; ver `LESSONS.md`). Tamanho total da flash do DSP: desconhecido (a maior referência vai até `0x1D0000`).
+**DSP flash map** (from code constants, analysis only): `0x4000` firmware (`0x63`); `0x14000` module library (`0x67`, ends at `0x6B3E8`); `0x114000` (0xE000) and `0x122000` (0x36000) factory cab/Tone Clone data, read by `FUN_00007188` and `FUN_00007a68` with signature `0x5AA5`: this is section **`0x66`** (0x43FE4 bytes, from `0x114000` to `0x157FE4`; the contents match: `A5 5A` at `+0` and at `+0xE000`); `0x158000` (0x78000) user area, which the DSP formats if invalid (`FUN_00007480` → `FUN_00007308`), that is, **the DSP has its own routine to write its flash**. Between `0x6B3E8` and `0x113FFF` there are **≈ 675 KB with no reference** in the code (this does **not** prove they are free; see `LESSONS.md`). Total DSP flash size: unknown (the highest reference goes up to `0x1D0000`).
 
-**Consequências para o VFX no DSP:**
-1. Um módulo VFX pode entrar **sem mudar o caminho de cópia/chamada do DSP**, se estiver na lista do bloco antes do boot do DSP e for ligado para a janela do bloco. Mas as listas vêm da flash `0x14000` e são lidas uma vez: instalar sem regravar o firmware exige **patch no DSP** (montar as listas em RAM a partir de slots VFX, como no app) ou gravar a biblioteca `0x67` (o que o spec chama de regravar firmware).
-2. O carregador VFX deve recusar módulos maiores que a janela (o original não confere). Isso define `blocks[].memory` do *target*.
-3. Índice desconhecido seleciona o módulo 0, nos dois processadores: o "efeito ausente passa o sinal" do `spec/10` exige patch no app (de preferência) e, por segurança, no DSP.
-4. O processamento é por blocos de 64 amostras; a taxa de áudio continua não medida.
+**Consequences for VFX in the DSP:**
+1. A VFX module can go in **without changing the DSP's copy/call path**, if it is in the block list before the DSP boot and is linked to the block window. But the lists come from flash `0x14000` and are read once: installing without reflashing the firmware requires **a DSP patch** (build the lists in RAM from VFX slots, as in the app) or writing library `0x67` (what the spec calls reflashing the firmware).
+2. The VFX loader must reject modules larger than the window (the original does not check). This defines the *target*'s `blocks[].memory`.
+3. An unknown index selects module 0, on both processors: the `spec/10` "missing effect passes the signal" requires a patch in the app (preferably) and, for safety, in the DSP.
+4. Processing is in blocks of 64 samples; the audio rate remains unmeasured.
 
-### 5.3 ABI dos módulos, memória e gravação da flash do DSP (só análise)
+### 5.3 Module ABI, memory and DSP flash writing (analysis only)
 
-Fonte: desmontagem de módulos na sua janela (Gate `0x10000000`, Green OD `0x10003800`, primeiro delay `0x1000C000`) e do chamador `FUN_0000ee30`/`FUN_000053d0`; varredura de pares `movw/movt` em todos os módulos.
+Source: disassembly of modules in their window (Gate `0x10000000`, Green OD `0x10003800`, first delay `0x1000C000`) and of the caller `FUN_0000ee30`/`FUN_000053d0`; scan of `movw/movt` pairs in all modules.
 
-**ABI (AAPCS com VFP, floats em `s0…`):**
-- `init(float params[8], uint32_t *beat_ms)`: `r0` = parâmetros do bloco (`0x20001BF4 + 0x1A0 + 32*bloco`), `r1` = ponteiro para `60000 / BPM`. Chamado a cada recarga da cadeia (5.2).
-- `process(float *buf, uint16_t frames, float params[8], r3 = ?, [sp+0] uint8_t *ligado, [sp+4] uint32_t *beat_ms, [sp+8] = ?)`. `buf` = **64 quadros estéreo intercalados em float (L, R)**, processados **no lugar**; os módulos vistos escrevem o mesmo valor em L e R (entrada mono, como diz o doc de hardware do OpenGP5). `*ligado` = bit do bloco na máscara `+0x188` do bloco de controle. **`process` é chamado também com o bloco desligado** (`*ligado = 0`): o próprio módulo faz o bypass e deixa a cauda soar (o delay segue esvaziando o buffer e só zera tudo quando a cauda acaba). Isso combina com o modelo de cauda do VFX (`spec/03`). `r3` e `[sp+8]` não foram decifrados.
-- **Taxa:** as constantes apontam para **44,1 kHz** (`44100.0f` no firmware do DSP, passada a `FUN_00008fe8`; nove `44100.0f`, quatro `1/44100` e `movw #44100` nos módulos; nenhum 48000). **Não medido** (a lição pede medir pelo eco de um delay de fábrica).
+**ABI (AAPCS with VFP, floats in `s0…`):**
+- `init(float params[8], uint32_t *beat_ms)`: `r0` = block parameters (`0x20001BF4 + 0x1A0 + 32*block`), `r1` = pointer to `60000 / BPM`. Called on every chain reload (5.2).
+- `process(float *buf, uint16_t frames, float params[8], r3 = ?, [sp+0] uint8_t *on, [sp+4] uint32_t *beat_ms, [sp+8] = ?)`. `buf` = **64 interleaved stereo frames in float (L, R)**, processed **in place**; the modules seen write the same value to L and R (mono input, as the OpenGP5 hardware doc says). `*on` = block bit in mask `+0x188` of the control block. **`process` is also called with the block off** (`*on = 0`): the module itself does the bypass and lets the tail ring out (the delay keeps draining the buffer and only clears everything when the tail ends). This matches the VFX tail model (`spec/03`). `r3` and `[sp+8]` have not been deciphered.
+- **Rate:** the constants point to **44.1 kHz** (`44100.0f` in the DSP firmware, passed to `FUN_00008fe8`; nine `44100.0f`, four `1/44100` and `movw #44100` in the modules; no 48000). **Not measured** (the lesson asks to measure via the echo of a factory delay).
 
-**Onde fica o estado:** **na sobra da janela de código**, logo depois do código (Gate: estado em `0x10000A64`, código até `0x10000A60`). A janela é zerada inteira antes da cópia, então o estado começa zerado a cada troca. O primeiro delay guarda a linha de atraso aí mesmo: **22.050 amostras em fp16 (44.100 bytes), gravadas uma amostra sim, outra não** (meia taxa), cerca de 1 s. Nenhum módulo usa `0x29000000` por `movw/movt` (os candidatos por literal eram bytes de instrução). Portanto **a memória de um bloco VFX = capacidade da janela − tamanho do código** (DLY ≈ 49 KB, MOD ≈ 8 KB, DST ≈ 4 KB…).
+**Where the state lives:** **in the leftover of the code window**, right after the code (Gate: state at `0x10000A64`, code up to `0x10000A60`). The window is cleared entirely before the copy, so the state starts zeroed on every change. The first delay keeps the delay line right there: **22,050 samples in fp16 (44,100 bytes), written one sample yes, one no** (half rate), about 1 s. No module uses `0x29000000` via `movw/movt` (the literal candidates were instruction bytes). Therefore **the memory of a VFX block = window capacity − code size** (DLY ≈ 49 KB, MOD ≈ 8 KB, DST ≈ 4 KB…).
 
-**`0x28000000` é o coprocessador de ponto flutuante programável** (OpenGP5 `docs/platform/hardware.md`; o OpenGP5 não o usa porque não foi mais rápido que o M4). A "parte de dados" do módulo (a que vai para `0x28004000`+) **não é uma tabela: parece o programa do coprocessador** (palavras como `0x70060000`, `0x50080010`). Os módulos de DST, AMP, CAB, EQ e bloco 9 também usam **endereços fixos por bloco em `0x28000000`–`0x28003FFF`** (DST perto de `0x2800064C`, AMP `0x28000E60`, CAB `0x28001600`–`0x28003DF8`, EQ `0x28003E70`), provavelmente a memória de dados do coprocessador. **Um módulo VFX não deve usar o coprocessador**: dados de tamanho 0 e só código M4F. `0x29000000` (0xD7580 bytes zerados no boot): uso desconhecido; não está na tabela de memória do OpenGP5 (32 KB em `0x20000000`, 128 KB em `0x10000000`).
+**`0x28000000` is the programmable floating-point coprocessor** (OpenGP5 `docs/platform/hardware.md`; OpenGP5 does not use it because it was not faster than the M4). The module's "data part" (the one going to `0x28004000`+) **is not a table: it looks like the coprocessor's program** (words such as `0x70060000`, `0x50080010`). The DST, AMP, CAB, EQ and block 9 modules also use **fixed per-block addresses in `0x28000000`–`0x28003FFF`** (DST near `0x2800064C`, AMP `0x28000E60`, CAB `0x28001600`–`0x28003DF8`, EQ `0x28003E70`), probably the coprocessor data memory. **A VFX module must not use the coprocessor**: data size 0 and M4F code only. `0x29000000` (0xD7580 bytes zeroed at boot): use unknown; it is not in the OpenGP5 memory table (32 KB at `0x20000000`, 128 KB at `0x10000000`).
 
-**Comandos de slot do DSP** (grupo 2: `0x2000` `0x555C`, `0x2001` `0x5672`, `0x2002` `0x5604`, `0x2003` `0x55D8`; grupo 7: `0x7000` `0x57EC`, `0x7001` `0x5936`, `0x7002` `0x58C2`, `0x7003` `0x589A`, `0x7004` `0x5868`, `0x7005` `0x586A`):
-- `0x2000` (`0x555C`): bloco de envio de IR do usuário: id `0x15..0x28` (20 slots), sub-índice < 5; junta 0x800 bytes num buffer e então grava (`FUN_00007a18` → `FUN_000078bc`, nome `User IR`). `0x2001` (`0x5672`): grava o nome/registro do slot (`FUN_000070e0` → `FUN_0000751a`). `0x2003` (`0x55D8`): apaga (`FUN_00006f80`, marca a entrada como 0) e manda recarregar a cadeia.
-- `0x7001` (`0x5936`) / `0x7003` (`0x589A`): o mesmo para **80 slots de Tone Clone** (id interno = n + 0x29).
-- **Os ids são conferidos contra faixas fixas** (resposta NAK `0x13` fora delas) e o endereço sai da tabela de regiões, não da mensagem: **não há gravação em endereço arbitrário por esses comandos** (só análise).
+**DSP slot commands** (group 2: `0x2000` `0x555C`, `0x2001` `0x5672`, `0x2002` `0x5604`, `0x2003` `0x55D8`; group 7: `0x7000` `0x57EC`, `0x7001` `0x5936`, `0x7002` `0x58C2`, `0x7003` `0x589A`, `0x7004` `0x5868`, `0x7005` `0x586A`):
+- `0x2000` (`0x555C`): user IR send block: id `0x15..0x28` (20 slots), sub-index < 5; it joins 0x800 bytes in a buffer and then writes (`FUN_00007a18` → `FUN_000078bc`, name `User IR`). `0x2001` (`0x5672`): writes the slot name/record (`FUN_000070e0` → `FUN_0000751a`). `0x2003` (`0x55D8`): erases (`FUN_00006f80`, marks the entry as 0) and asks to reload the chain.
+- `0x7001` (`0x5936`) / `0x7003` (`0x589A`): the same for **80 Tone Clone slots** (internal id = n + 0x29).
+- **The ids are checked against fixed ranges** (NAK `0x13` outside them) and the address comes from the region table, not from the message: **there is no write to an arbitrary address through these commands** (analysis only).
 
-**Gravação da flash do DSP:** os primitivos rodam **em RAM**: apagar setor de **4 KB** (`FUN_00007b30` → `0x200001F0`, argumento `{endereço, 0x1000, 1}`) e programar respeitando a página (`FUN_00007b6c` → `0x200002A0`, `{endereço, tamanho, origem}`); interrupções desligadas durante cada operação. Controlador de flash SPI em `0x40050000` (ex.: comando `0x99`, *reset* da memória, em `0x20000214`). A área do usuário em `0x158000` (0x78000) tem índice de até 100 entradas de 0x48 bytes em setores de 4 KB, com 3 cópias do cabeçalho (`FUN_00007308`, assinaturas `0x5AFA`/`0x5AFF`). **Isso é um caminho de gravação já testado pelo fabricante, que um patch VFX no DSP poderia reutilizar** (setores livres a escolher e provar).
+**DSP flash writing:** the primitives run **in RAM**: erase a **4 KB** sector (`FUN_00007b30` → `0x200001F0`, argument `{address, 0x1000, 1}`) and program respecting the page (`FUN_00007b6c` → `0x200002A0`, `{address, size, source}`); interrupts disabled during each operation. SPI flash controller at `0x40050000` (e.g. command `0x99`, memory *reset*, at `0x20000214`). The user area at `0x158000` (0x78000) has an index of up to 100 entries of 0x48 bytes in 4 KB sectors, with 3 copies of the header (`FUN_00007308`, signatures `0x5AFA`/`0x5AFF`). **This is a write path already tested by the manufacturer, which a VFX patch in the DSP could reuse** (free sectors to be chosen and proven).
 
-**Ainda não verificado no DSP:** `r3` e o 7º argumento de `process`; uso de `0x29000000`; taxa medida; mapa exato dos 20 slots de IR (`0x122000`?) e dos 80 de Tone Clone dentro de `0x158000`; tamanho total da flash do DSP; se o *updater* residente (fora do `.bin`) apaga a região inteira de `0x67` ao atualizar.
+**Not yet verified in the DSP:** `r3` and the 7th argument of `process`; use of `0x29000000`; measured rate; exact map of the 20 IR slots (`0x122000`?) and of the 80 Tone Clone slots inside `0x158000`; total DSP flash size; whether the resident *updater* (outside the `.bin`) erases the whole `0x67` region when updating.
 
-### 5.4 Espaço no DSP para o patch S2 (só análise)
+### 5.4 Space in the DSP for the S2 patch (analysis only)
 
-- **Heap:** `__user_initial_stackheap` (`0x45F8`) devolve heap `0x20003AE8`–`0x20004AE8` (**4 KB**) e pilha `0x20004AE8`–`0x20005AE8` (8 KB, topo = SP inicial do vetor). O `malloc` (`FUN_00004634`) só é chamado por `FUN_00005274` (cabeçalho e vetores da biblioteca, ≈ 0,5 KB): sobram ≈ 3,5 KB para vetores novos.
-- **Estrutura da biblioteca em RAM:** global `0x20001750` → cópia do cabeçalho (`0x14 + 4*nblocos` bytes); `[+0x14 + 4*bloco]` → vetor `[contagem][ponteiros absolutos dos módulos]`; nº de blocos ≤ 11 (`cmp #11; bls`). Um patch pode, logo depois de `FUN_00005274(0x14000)` (chamada por `FUN_000065d0`), alocar vetores maiores (fábrica + VFX + "ausente") e trocar o ponteiro de cada bloco com uma escrita.
-- **Módulo "ausente":** como `init`/`process` só precisam retornar, o código é um `bx lr` (independente de posição); basta um cabeçalho de módulo por bloco (`+0x10`/`+0x14` = endereço da janela do bloco | 1), código de 4 bytes e dados 0.
-- **Código novo:** `sec_63` termina em DSP flash `0xFD38`; o OpenGP5 dá à seção `0x63` até **64 KB** (até `0x13FFF`), ou seja, ≈ 17 KB para anexar (a tabela do *scatter-load* usa endereços explícitos; o cabeçalho de 1 KB só tem `V110` e o endereço dos vetores, sem tamanho). O limite de 64 KB vem do GP-5 e **não foi confirmado no GP-50**.
-- **RAM acima de `0x20005AE8`** (até `0x20007FFF`): os literais encontrados nessa faixa são bytes de instrução (endereços ímpares, ou dentro de `FUN_00005274`); uso não confirmado.
-- **Slots VFX:** a faixa `0x6B3E8`–`0x113FFF` da flash do DSP não tem referência. Risco: a tabela de seções do OpenGP5 dá à seção `0x67` até 1 MB; **não se sabe se o atualizador apaga só o tamanho gravado ou a faixa toda**. Se apagar tudo, uma atualização com `0x67` apaga os efeitos instalados (o firmware volta a funcionar sem eles; os presets mantêm os ids).
-- **Comandos novos no DSP:** o despachante (`FUN_00006448`, `tbb` em `0x6484`) tem tabelas por grupo com limite; o grupo 3 está vazio. ~~Será preciso ampliar uma tabela~~ **Resolvido (5.5):** o grupo 3 tem um slot de ponteiro único em flash, vazio, que basta preencher.
-- **Correção do módulo "ausente":** como `init`/`process` são ponteiros absolutos e o código pode ter tamanho 0, **um único cabeçalho serve para todos os blocos** (5.5); não é preciso um por bloco.
+- **Heap:** `__user_initial_stackheap` (`0x45F8`) returns heap `0x20003AE8`–`0x20004AE8` (**4 KB**) and stack `0x20004AE8`–`0x20005AE8` (8 KB, top = initial SP from the vector). `malloc` (`FUN_00004634`) is only called by `FUN_00005274` (library header and vectors, ≈ 0.5 KB): ≈ 3.5 KB remain for new vectors.
+- **Library structure in RAM:** global `0x20001750` → header copy (`0x14 + 4*nblocks` bytes); `[+0x14 + 4*block]` → vector `[count][absolute module pointers]`; number of blocks ≤ 11 (`cmp #11; bls`). A patch can, right after `FUN_00005274(0x14000)` (called by `FUN_000065d0`), allocate larger vectors (factory + VFX + "missing") and swap each block's pointer with one write.
+- **"Missing" module:** since `init`/`process` only need to return, the code is a `bx lr` (position-independent); one module header per block is enough (`+0x10`/`+0x14` = block window address | 1), 4 bytes of code and 0 data.
+- **New code:** `sec_63` ends at DSP flash `0xFD38`; OpenGP5 gives section `0x63` up to **64 KB** (up to `0x13FFF`), that is, ≈ 17 KB to append (the *scatter-load* table uses explicit addresses; the 1 KB header only has `V110` and the vector address, no size). The 64 KB limit comes from the GP-5 and **has not been confirmed on the GP-50**.
+- **RAM above `0x20005AE8`** (up to `0x20007FFF`): the literals found in that range are instruction bytes (odd addresses, or inside `FUN_00005274`); use not confirmed.
+- **VFX slots:** the range `0x6B3E8`–`0x113FFF` of the DSP flash has no reference. Risk: the OpenGP5 section table gives section `0x67` up to 1 MB; **it is not known whether the updater erases only the written size or the whole range**. If it erases everything, an update with `0x67` erases the installed effects (the firmware works again without them; the presets keep the ids).
+- **New commands in the DSP:** the dispatcher (`FUN_00006448`, `tbb` at `0x6484`) has per-group tables with a limit; group 3 is empty. ~~A table will need to be extended~~ **Resolved (5.5):** group 3 has a single pointer slot in flash, empty, which just needs to be filled.
+- **Correction of the "missing" module:** since `init`/`process` are absolute pointers and the code can be size 0, **a single header serves all blocks** (5.5); one per block is not needed.
 
-### 5.5 Desenho do S2: comando VFX no link e ganchos (só análise; nada montado nem testado)
+### 5.5 S2 design: VFX command on the link and hooks (analysis only; nothing built or tested)
 
-**Formato do link, confirmado nos dois lados.** Quadro `[crc8 u8][tamanho u16][tipo u8][payload]`, com o CRC-8 calculado sobre o payload (DSP `FUN_00006394`, app `FUN_0001540a`) e o tamanho contando os 4 bytes do cabeçalho. O payload é `[cmd u16][tamanho u16][dados]`, e esse segundo tamanho conta os seus 4 bytes (ex.: resposta `0x2002` = `0x4C` = 4 + 0x48). Limites:
-- app → DSP: payload ≤ 0x1FC (`FUN_00015480` recusa `≥ 0x1FD`); o DSP lê até 0x200 bytes (`FUN_000063b4` → `FUN_00009208(…, 0x200)`);
-- DSP → app: quadro ≤ 0x200 (receptor `FUN_00046a0a`), e o buffer `gp-0xD30`–`gp-0xB31` tem 0x200 bytes sem outro usuário (busca dos offsets `gp-0xD30`…`gp-0xB30` em `app_all.c`).
+**Link format, confirmed on both sides.** Frame `[crc8 u8][size u16][type u8][payload]`, with CRC-8 computed over the payload (DSP `FUN_00006394`, app `FUN_0001540a`) and the size counting the 4 header bytes. The payload is `[cmd u16][size u16][data]`, and that second size counts its 4 bytes (e.g. response `0x2002` = `0x4C` = 4 + 0x48). Limits:
+- app → DSP: payload ≤ 0x1FC (`FUN_00015480` rejects `≥ 0x1FD`); the DSP reads up to 0x200 bytes (`FUN_000063b4` → `FUN_00009208(…, 0x200)`);
+- DSP → app: frame ≤ 0x200 (receiver `FUN_00046a0a`), and buffer `gp-0xD30`–`gp-0xB31` has 0x200 bytes with no other user (search for the offsets `gp-0xD30`…`gp-0xB30` in `app_all.c`).
 
-**DSP: um comando novo com 4 bytes.** No `FUN_00006448`, o grupo 3 só aceita o índice 0 e lê o handler em `*(0x94A8 − 0xC)` = **DSP flash `0x949C`**, que vale **0** (handler ausente → ignora). Só o despachante referencia esse endereço (busca de literais `0x9480`–`0x94B8`: `0x94A8` em `0x64F4`, `0x94A0` em `0x57A4`, `0x94B0` em `0x63B0`, que é a tabela de CRC). **Patch: gravar em `0x949C` (offset `0x549C` do `sec_63.bin`) o endereço do handler novo | 1** ganha o comando **`0x3000`**. O handler recebe `(payload + 4, tamanho − 4)`, roda no laço principal (`FUN_0000942a` → `FUN_000063b4`, fora de interrupção) e responde com **`FUN_00008D10(buf, tamanho)`** (quadro de dados) ou com `FUN_00008D50(código)` (status de 4 bytes; `0x14` = OK). Modelo: o handler de `0x2002` em `0x5604` monta `[0x2002][0x4C][dados]` e chama `FUN_00008D10`.
+**DSP: a new command with 4 bytes.** In `FUN_00006448`, group 3 only accepts index 0 and reads the handler at `*(0x94A8 − 0xC)` = **DSP flash `0x949C`**, which is **0** (missing handler → ignore). Only the dispatcher references that address (literal search `0x9480`–`0x94B8`: `0x94A8` at `0x64F4`, `0x94A0` at `0x57A4`, `0x94B0` at `0x63B0`, which is the CRC table). **Patch: write the new handler address | 1 at `0x949C` (offset `0x549C` in `sec_63.bin`)** and you gain command **`0x3000`**. The handler receives `(payload + 4, size − 4)`, runs in the main loop (`FUN_0000942a` → `FUN_000063b4`, outside interrupts) and replies with **`FUN_00008D10(buf, size)`** (data frame) or `FUN_00008D50(code)` (4-byte status; `0x14` = OK). Model: the `0x2002` handler at `0x5604` assembles `[0x2002][0x4C][data]` and calls `FUN_00008D10`.
 
-**DSP: gancho de boot com 4 bytes.** Em `FUN_000065d0`, **`0x65D6`: `bl 0x5274` (`f7fe fe4d`) → `bl vfx_dsp_boot`**. O código novo chama `FUN_00005274(0x14000)`, devolve o erro se houver e depois, para cada slot VFX válido, ordenado por id e pulando id repetido (`vfx-gp50.md` 5.1g):
-1. confere cabeçalho e CRC do slot; aceita só os blocos 0–3 e 5–8 (os blocos 4 e 9 são tabelas de IR/Tone Clone no app, e o último bloco é copiado cru por `FUN_00005328`);
-2. confere `tamanho do código ≤ capacidade da janela` (tabela `0x200016F8`), dados = 0 e `init`/`process` dentro de `[janela, janela + código)`;
-3. aloca com `FUN_00004634` um vetor `[contagem + nVFX + 1][fábrica…][VFX…][ausente]` e troca `[cópia do cabeçalho + 0x14 + 4*bloco]` (o vetor antigo fica perdido no heap, ≈ 0,5 KB no total, dentro dos ≈ 3,5 KB livres).
+**DSP: boot hook with 4 bytes.** In `FUN_000065d0`, **`0x65D6`: `bl 0x5274` (`f7fe fe4d`) → `bl vfx_dsp_boot`**. The new code calls `FUN_00005274(0x14000)`, returns the error if any, and then, for each valid VFX slot, sorted by id and skipping repeated ids (`vfx-gp50.md` 5.1g):
+1. checks the slot header and CRC; accepts only blocks 0–3 and 5–8 (blocks 4 and 9 are IR/Tone Clone tables in the app, and the last block is copied raw by `FUN_00005328`);
+2. checks `code size ≤ window capacity` (table `0x200016F8`), data = 0 and `init`/`process` inside `[window, window + code)`;
+3. allocates with `FUN_00004634` a vector `[count + nVFX + 1][factory…][VFX…][missing]` and swaps `[header copy + 0x14 + 4*block]` (the old vector is lost in the heap, ≈ 0.5 KB total, within the ≈ 3.5 KB free).
 
-Depois disso, `FUN_000053a4`/`+0x185` seguem iguais (contam blocos, não módulos).
+After that, `FUN_000053a4`/`+0x185` remain the same (they count blocks, not modules).
 
-**Módulo "ausente" do DSP:** um cabeçalho de 0x18 bytes no código novo: código com offset 0 e tamanho 0, dados 0, `init` = `process` = endereço de um `bx lr` do próprio patch | 1. `FUN_00005328` zera a janela, copia 0 bytes e grava o ponteiro; `init`/`process` retornam sem mexer no buffer, que é processado no lugar (5.3), então o sinal passa. Isso vale para qualquer bloco que use `FUN_00005328` pelo caminho normal.
+**DSP "missing" module:** a 0x18-byte header in the new code: code with offset 0 and size 0, data 0, `init` = `process` = address of a `bx lr` from the patch itself | 1. `FUN_00005328` clears the window, copies 0 bytes and stores the pointer; `init`/`process` return without touching the buffer, which is processed in place (5.3), so the signal passes. This works for any block that uses `FUN_00005328` through the normal path.
 
-**App: lê a resposta sem desvio no receptor.** O envio síncrono é `FUN_00015480(tipo, quadro, tamanho, espera=1)` seguido de `FUN_000467a2` (envia o próximo da fila e roda `FUN_00046bcc`, que chama o receptor até `gp-0x7154` = 0). Para um comando desconhecido (`0x3000`), o receptor só chama `FUN_0001573e` (limpa o pendente), e o quadro fica em `gp-0xD30`: `cmd` em `gp-0xD2C`, tamanho em `gp-0xD2A` e dados em `gp-0xD28`. Ninguém mais escreve esse buffer na mesma tarefa. **Cuidado:** um quadro espontâneo do DSP (ex.: `0x4001`) também pode limpar o pendente (`FUN_000468be`), então `vfx_boot` precisa conferir `cmd == 0x3000`, a subfunção e o número pedido, e **repetir a consulta** se não baterem (com um limite; ao esgotar, segue sem VFX).
+**App: reads the response without a branch in the receiver.** The synchronous send is `FUN_00015480(type, frame, size, wait=1)` followed by `FUN_000467a2` (sends the next one in the queue and runs `FUN_00046bcc`, which calls the receiver until `gp-0x7154` = 0). For an unknown command (`0x3000`), the receiver only calls `FUN_0001573e` (clears the pending flag), and the frame stays at `gp-0xD30`: `cmd` at `gp-0xD2C`, size at `gp-0xD2A` and data at `gp-0xD28`. No one else writes that buffer in the same task. **Careful:** a spontaneous frame from the DSP (e.g. `0x4001`) can also clear the pending flag (`FUN_000468be`), so `vfx_boot` must check `cmd == 0x3000`, the subfunction and the requested number, and **repeat the query** if they do not match (with a limit; when exhausted, it continues without VFX).
 
-**Comando `0x3000` (proposta).** Subfunção no 1º byte dos dados:
+**Command `0x3000` (proposal).** Subfunction in the 1st data byte:
 
-| Sub | Pedido (dados) | Resposta `0x3000` (dados) |
+| Sub | Request (data) | `0x3000` response (data) |
 |---|---|---|
-| `00` lista | `[00][n]` | `[00][status][total][n][slot][bloco][índice DSP u16][tam. registro u16][registro do app, formato 4.1]` (até 0x1F0 bytes; um registro com 8 parâmetros e textos usa ≈ 0x140) |
-| `01` apagar slot | `[01][slot]` | `[01][status][slot]` |
-| `02` gravar parte | `[02][slot][00 00][offset u32][dados ≤ 0x1F0]` | `[02][status][slot]` |
-| `03` validar | `[03][slot]` | `[03][status][slot]`: confere CRC e janela e só então grava o byte "válido" (`FF` → `00`, sem apagar), para que a instalação seja atômica |
+| `00` list | `[00][n]` | `[00][status][total][n][slot][block][DSP index u16][record size u16][app record, format 4.1]` (up to 0x1F0 bytes; a record with 8 parameters and texts uses ≈ 0x140) |
+| `01` erase slot | `[01][slot]` | `[01][status][slot]` |
+| `02` write part | `[02][slot][00 00][offset u32][data ≤ 0x1F0]` | `[02][status][slot]` |
+| `03` validate | `[03][slot]` | `[03][status][slot]`: checks CRC and window and only then writes the "valid" byte (`FF` → `00`, without erasing), so installation is atomic |
 
-`status` ≠ 0 = recusado (slot fora da faixa, fora do slot, CRC, janela). O slot só é usado a partir do próximo boot do DSP, porque as listas são montadas uma vez (5.2). Gravação: `FUN_00007b30(disp, endereço)` apaga 4 KB e `FUN_00007b6c(disp, endereço, origem, tamanho)` programa respeitando a página; as duas rodam em RAM com interrupções desligadas, como no envio de IR. **Falta descobrir** de onde tirar o ponteiro `disp` (é o 1º campo dos descritores de região, ex.: o do `FUN_00007a68`, `ldrd r0, r1, [r5]`).
+`status` ≠ 0 = rejected (slot out of range, outside the slot, CRC, window). The slot is only used from the next DSP boot on, because the lists are built once (5.2). Writing: `FUN_00007b30(disp, address)` erases 4 KB and `FUN_00007b6c(disp, address, source, size)` programs respecting the page; both run in RAM with interrupts disabled, as in the IR send. **Still to discover:** where to get the `disp` pointer (it is the 1st field of the region descriptors, e.g. the one in `FUN_00007a68`, `ldrd r0, r1, [r5]`).
 
-**Slots (proposta, a provar):** 8 slots de 64 KB em **DSP flash `0x80000`–`0xFFFFF`**, dentro da faixa sem referência (`0x6B3E8`–`0x113FFF`) e com folga dos dois lados. Cabeçalho: `'VFXS'`, tamanho, CRC-32, bloco, byte "válido", offsets do registro do app e do módulo DSP (formato 5.2, ligado para a janela do bloco). 64 KB cobre a maior janela (DLY, 0xC400) mais o registro.
+**Slots (proposal, to be proven):** 8 slots of 64 KB in **DSP flash `0x80000`–`0xFFFFF`**, inside the range with no reference (`0x6B3E8`–`0x113FFF`) and with margin on both sides. Header: `'VFXS'`, size, CRC-32, block, "valid" byte, offsets of the app record and of the DSP module (format 5.2, linked to the block window). 64 KB covers the largest window (DLY, 0xC400) plus the record.
 
-**Lista de patches (proposta):**
+**Patch list (proposal):**
 
-| Onde | Bytes originais | Novo |
+| Where | Original bytes | New |
 |---|---|---|
 | DSP `0x65D6` (`sec_63` + `0x25D6`) | `FE F7 4D FE` (`bl 0x5274`) | `bl vfx_dsp_boot` |
 | DSP `0x949C` (`sec_63` + `0x549C`) | `00 00 00 00` | `vfx_cmd | 1` |
-| DSP `0xFD38`… (fim do `sec_63`) | — | código novo (`vfx_dsp_boot`, `vfx_cmd`, cabeçalho "ausente") |
-| app `0x197A6` (arquivo `0x97A6`) | `84 C0` | `9F B9` (id ausente → último índice, 4.5) |
-| app `0x46C6E` (arquivo `0x36C6E`) | `49 FF F1 12` | `jal vfx_boot` |
-| app `0x16C6C0`… (4.6) | `FF…` | `vfx_boot` e tabelas |
+| DSP `0xFD38`… (end of `sec_63`) | — | new code (`vfx_dsp_boot`, `vfx_cmd`, "missing" header) |
+| app `0x197A6` (file `0x97A6`) | `84 C0` | `9F B9` (missing id → last index, 4.5) |
+| app `0x46C6E` (file `0x36C6E`) | `49 FF F1 12` | `jal vfx_boot` |
+| app `0x16C6C0`… (4.6) | `FF…` | `vfx_boot` and tables |
 
-Bytes originais conferidos nos arquivos `sec_62.bin`/`sec_63.bin` (xxd). O DSP precisa ser regravado (seção `0x63`), com o risco R2.
+Original bytes checked in `sec_62.bin`/`sec_63.bin` (xxd). The DSP must be reflashed (section `0x63`), with risk R2.
 
-### 5.6 Gravação no DSP, formato do slot e limites (só análise)
+### 5.6 Writing to the DSP, slot format and limits (analysis only)
 
-**Dispositivo de flash do DSP:** é um descritor fixo em **RAM `0x20001EF4`**. Em `FUN_0000932c`, `0x933C` carrega `0x20001EF4` (literal em `0x93E0`) e chama `FUN_00007b56`, que grava `{0, 0x200, setor 0x1000, página 0x100}` e salta para a iniciação do controlador (`0x4C58`). Todas as regiões recebem esse ponteiro como 1º campo (`FUN_00006f94`; ex.: `FUN_00007a68` guarda `{disp, base}` em `0x20003778`). O handler VFX chama `FUN_00007b30(0x20001EF4, endereço)` e `FUN_00007b6c(0x20001EF4, endereço, origem, tamanho)`; a página de 0x100 vem de `disp+0xA`.
+**DSP flash device:** it is a fixed descriptor in **RAM `0x20001EF4`**. In `FUN_0000932c`, `0x933C` loads `0x20001EF4` (literal at `0x93E0`) and calls `FUN_00007b56`, which writes `{0, 0x200, sector 0x1000, page 0x100}` and jumps to the controller init (`0x4C58`). Every region receives that pointer as its 1st field (`FUN_00006f94`; e.g. `FUN_00007a68` stores `{disp, base}` at `0x20003778`). The VFX handler calls `FUN_00007b30(0x20001EF4, address)` and `FUN_00007b6c(0x20001EF4, address, source, size)`; the 0x100 page comes from `disp+0xA`.
 
-**Limite da seção `0x63`:** o próprio DSP fixa a biblioteca em `0x14000` (`mov.w r0, #0x14000` em `0x65D2`), então o firmware não pode passar de `0x13FFF`: **64 KB a partir de `0x4000`, ≈ 17 KB livres depois de `0xFD38`** (pelo arranjo da flash; que o atualizador aceite uma seção maior que a original não foi testado).
+**Limit of section `0x63`:** the DSP itself pins the library at `0x14000` (`mov.w r0, #0x14000` at `0x65D2`), so the firmware cannot go past `0x13FFF`: **64 KB from `0x4000`, ≈ 17 KB free after `0xFD38`** (per the flash layout; whether the updater accepts a section larger than the original has not been tested).
 
-**O que o atualizador apaga:** o `.bin` não responde. Os "destinos" da tabela HTFW (`0x200000`, `0x240000`, `0x280000` para `0x63`/`0x67`/`0x66`) **não são endereços da flash do DSP** (lá ficam em `0x4000`, `0x14000` e `0x114000`), e o `0x67` (0x573E8 bytes) nem cabe nos 256 KB entre dois deles. O BEGIN do protocolo do GP-5 diz só "o carregador apaga a seção" e leva o tamanho. Para responder: ler o residente do DSP por J7 ou testar no pedal (as duas coisas exigem autorização). Até lá, **os slots devem ser tratados como perdidos numa atualização que inclua `0x67`** (os presets mantêm os ids, 4.5).
+**What the updater erases:** the `.bin` does not answer. The HTFW table "destinations" (`0x200000`, `0x240000`, `0x280000` for `0x63`/`0x67`/`0x66`) **are not DSP flash addresses** (there they sit at `0x4000`, `0x14000` and `0x114000`), and `0x67` (0x573E8 bytes) does not even fit in the 256 KB between two of them. The GP-5 protocol's BEGIN only says "the loader erases the section" and carries the size. To answer this: read the DSP resident via J7 or test on the pedal (both require authorization). Until then, **the slots must be treated as lost in an update that includes `0x67`** (the presets keep the ids, 4.5).
 
-**Formato do slot = o contêiner v5 do spec, gravado como chegou** (`spec/06`): cabeçalho de 64 bytes (`VFX\0`, versão 5, tamanho, CRC32, alvo `gp50`, ABI, bloco, id, nome) e depois o registro do alvo. Sem cabeçalho próprio nem byte "válido": uma gravação interrompida falha no CRC e o slot é descartado, como o `spec/10` pede ("qualquer falha descarta só aquele slot"). Isso substitui o cabeçalho `'VFXS'` proposto na 5.5.
+**Slot format = the spec's v5 container, written as it arrives** (`spec/06`): 64-byte header (`VFX\0`, version 5, size, CRC32, target `gp50`, ABI, block, id, name) and then the target record. No header of its own and no "valid" byte: an interrupted write fails the CRC and the slot is discarded, as `spec/10` asks ("any failure discards only that slot"). This replaces the `'VFXS'` header proposed in 5.5.
 
-**Registro do alvo `gp50`, ABI 1 (proposta),** offsets relativos ao início do registro e todos conferidos contra o tamanho do contêiner:
+**`gp50` target record, ABI 1 (proposal),** offsets relative to the start of the record and all checked against the container size:
 
-| Offset | Campo |
+| Offset | Field |
 |---|---|
-| `+0x00` | `u8` bloco do firmware (0 NR, 1 PRE, 2 DST, 3 AMP, 5 EQ, 6 MOD, 7 DLY, 8 RVB) e 3 bytes 0 |
-| `+0x04`/`+0x08` | offset/tamanho do **registro do app** (formato 4.1; ≤ 0x1E0, para caber numa resposta do link) |
-| `+0x0C`/`+0x10` | offset/tamanho do **módulo do DSP** (formato 5.2, ligado para a janela do bloco, dados 0) |
-| `+0x14`/`+0x18` | offset/tamanho da **descrição do `0x1001`** já pronta (formato `spec/08`), que a ferramenta monta a partir do manifesto |
+| `+0x00` | `u8` firmware block (0 NR, 1 PRE, 2 DST, 3 AMP, 5 EQ, 6 MOD, 7 DLY, 8 RVB) and 3 zero bytes |
+| `+0x04`/`+0x08` | offset/size of the **app record** (format 4.1; ≤ 0x1E0, to fit in a link response) |
+| `+0x0C`/`+0x10` | offset/size of the **DSP module** (format 5.2, linked to the block window, data 0) |
+| `+0x14`/`+0x18` | offset/size of the **`0x1001` description** already prepared (`spec/08` format), which the tool builds from the manifest |
 
-**Blocos:** o spec numera gate 0, pre 1, wah 2, drive 3, amp 4, eq 5, mod 6, delay 7, reverb 8; o GP-50 numera NR 0, PRE 1, DST 2, AMP 3, CAB 4, EQ 5, MOD 6, DLY 7, RVB 8, Tone Clone 9. O *target* mapeia gate→0, pre→1, drive→2, amp→3, eq→5, mod→6, delay→7, reverb→8. **Wah não é aceito** (não há bloco), nem CAB e Tone Clone. Um reverb VFX usa `rec[9] = FF` (código próprio, sem o motor do bloco 10).
+**Blocks:** the spec numbers gate 0, pre 1, wah 2, drive 3, amp 4, eq 5, mod 6, delay 7, reverb 8; the GP-50 numbers NR 0, PRE 1, DST 2, AMP 3, CAB 4, EQ 5, MOD 6, DLY 7, RVB 8, Tone Clone 9. The *target* maps gate→0, pre→1, drive→2, amp→3, eq→5, mod→6, delay→7, reverb→8. **Wah is not accepted** (there is no block), nor CAB and Tone Clone. A VFX reverb uses `rec[9] = FF` (its own code, without the block 10 engine).
 
-**Validação (no boot do DSP e no subcomando "validar"), na ordem do `spec/10`:**
-1. magia e versão;
-2. tamanhos (cabeçalho ≥ 64, total ≤ slot e múltiplo de 4);
-3. alvo e ABI;
-4. bloco aceito e igual ao do registro;
+**Validation (at DSP boot and in the "validate" subcommand), in the order of `spec/10`:**
+1. magic and version;
+2. sizes (header ≥ 64, total ≤ slot and multiple of 4);
+3. target and ABI;
+4. accepted block and equal to the record's;
 5. CRC32;
-6. id do registro do app (`rec+0`) igual ao do cabeçalho;
-7. módulo: código dentro do contêiner, `tamanho ≤ janela`, dados 0, `init`/`process` ímpares e dentro de `[janela, janela + código)`;
-8. id repetido no bloco: vence o de fábrica ou o slot anterior.
+6. app record id (`rec+0`) equal to the header's;
+7. module: code inside the container, `size ≤ window`, data 0, `init`/`process` odd and inside `[window, window + code)`;
+8. repeated id in the block: the factory one or the earlier slot wins.
 
-**Lugar do CRC (o `spec/10` deixa a escolha ao firmware desde 2026-12-04, a pedido do dono):** conferir sobre uma cópia não é possível no boot, porque o DSP não tem RAM para copiar o módulo (até 0xC400 bytes contra ≈ 3,5 KB de heap). O CRC é calculado na flash, lida por XIP, e o código é copiado depois, a cada seleção, por `FUN_00005328` a partir da mesma flash. Uma conferência depois da cópia exigiria patch nesse caminho; fica como opção.
+**Where the CRC goes (the `spec/10` leaves the choice to the firmware since 2026-12-04, at the owner's request):** checking over a copy is not possible at boot, because the DSP has no RAM to copy the module (up to 0xC400 bytes against ≈ 3.5 KB of heap). The CRC is computed on flash, read by XIP, and the code is copied later, on every selection, by `FUN_00005328` from the same flash. A check after the copy would require a patch in that path; it remains an option.
 
-**Subcomandos do `0x3000` revistos:** `00` lista, como na 5.5; `01` apaga **um setor** de 4 KB (`[01][slot][setor]`), para que cada pedido seja curto e o app não estoure o tempo de espera; `02` grava uma parte; `03` valida (devolve o status do `spec/08`: 0, 2, 3, 4, 5, 6, 8); `04` lê uma parte (`[04][slot][00 00][offset u32][tam u16]`), usada para o `0x1001` (descrição) e o `0x1003` (cabeçalho de 64 bytes de cada slot). Os status usam os códigos do `spec/08`. **Cache:** o DSP lê a flash por XIP; depois de gravar, a validação pode ver dados velhos se houver cache de leitura. Não verificado; as listas só são montadas no boot seguinte de qualquer forma.
+**Revised `0x3000` subcommands:** `00` list, as in 5.5; `01` erases **one** 4 KB sector (`[01][slot][sector]`), so each request is short and the app does not exceed the wait timeout; `02` writes a part; `03` validates (returns the `spec/08` status: 0, 2, 3, 4, 5, 6, 8); `04` reads a part (`[04][slot][00 00][offset u32][size u16]`), used for `0x1001` (description) and `0x1003` (64-byte header of each slot). The statuses use the `spec/08` codes. **Cache:** the DSP reads flash by XIP; after writing, validation may see stale data if there is a read cache. Not verified; the lists are only built on the next boot anyway.
 
-### 5.7 Patch do DSP: código e emulação (2026-12-04; emulado, nunca rodado no pedal)
+### 5.7 DSP patch: code and emulation (2026-12-04; emulated, never run on the pedal)
 
-**Arquivos:**
-- `patch/dsp/vfx_dsp.c` e `vfx_dsp.ld`: C para Cortex-M4F, ligado em `0xFD38`, **1.557 bytes**, sem variáveis em RAM (o *linker* recusa `.data`/`.bss`);
-- `tools/patch_dsp63.py`: confere tamanho e bytes originais, anexa o código e grava os dois ganchos;
-- `tools/make_vfx_gp50.py`: contêiner v5 de teste, alvo `gp50`, ABI 1, com um módulo-stub que marca o buffer;
-- `tools/emu_dsp_vfx.py`: teste em Unicorn, com `work/.venv`.
+**Files:**
+- `patch/dsp/vfx_dsp.c` and `vfx_dsp.ld`: C for Cortex-M4F, linked at `0xFD38`, **1,557 bytes**, no variables in RAM (the *linker* rejects `.data`/`.bss`);
+- `tools/patch_dsp63.py`: checks size and original bytes, appends the code and writes the two hooks;
+- `tools/make_vfx_gp50.py`: test v5 container, target `gp50`, ABI 1, with a stub module that marks the buffer;
+- `tools/emu_dsp_vfx.py`: Unicorn test, with `work/.venv`.
 
-Compilação: `arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 -Os -ffreestanding -nostdlib -ffunction-sections -T vfx_dsp.ld -Wl,--gc-sections -Wl,-e,vfx_dsp_boot -Wl,--undefined=vfx_cmd`. Saída: `work/patched/sec_63_vfx.bin` (0xC350 bytes), com `bl 0xFD38` em `0x65D6` e `0x0000FF4D` em `0x949C`.
+Build: `arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 -Os -ffreestanding -nostdlib -ffunction-sections -T vfx_dsp.ld -Wl,--gc-sections -Wl,-e,vfx_dsp_boot -Wl,--undefined=vfx_cmd`. Output: `work/patched/sec_63_vfx.bin` (0xC350 bytes), with `bl 0xFD38` at `0x65D6` and `0x0000FF4D` at `0x949C`.
 
-**Estado sem RAM própria:** `build_lists` aloca uma cópia **maior** do cabeçalho da biblioteca (cabeçalho + `state_t`: até 8 entradas `{id, slot, bloco, índice, módulo*, registro do app*}`), monta todos os vetores novos e, por último, troca a global `0x20001750` numa só escrita. O handler acha o estado logo depois do cabeçalho (`+0x14 + 4*nblocos`), pela marca `'VFXL'`. Se `malloc` falhar antes da troca, ficam as listas de fábrica.
+**State without its own RAM:** `build_lists` allocates a **larger** copy of the library header (header + `state_t`: up to 8 entries `{id, slot, block, index, module*, app record*}`), builds all the new vectors and, last, swaps global `0x20001750` in a single write. The handler finds the state right after the header (`+0x14 + 4*nblocks`), via the `'VFXL'` marker. If `malloc` fails before the swap, the factory lists remain.
 
-**O que a emulação roda de verdade:**
-- código do firmware original: `FUN_000065d0` com a chamada já desviada, `FUN_00005274`, `FUN_00005328` (seleção e cópia para a janela) e o despachante `FUN_00006448` (CRC-8 e tabela do grupo 3, a partir de um quadro completo);
-- código do patch: tudo.
+**What the emulation actually runs:**
+- original firmware code: `FUN_000065d0` with the call already branched, `FUN_00005274`, `FUN_00005328` (selection and copy to the window) and dispatcher `FUN_00006448` (CRC-8 and group 3 table, from a complete frame);
+- patch code: everything.
 
-São simulados em Python: `malloc` (alocador linear sobre o heap `0x20003AE8`–`0x20004AE8`), apagar e gravar a flash (gravar só limpa bits, como NOR) e o envio da resposta (`FUN_00008D10`). A RAM inicial vem de `work/gp50-v1.1.0/dsp_ram/`.
+Simulated in Python: `malloc` (linear allocator over heap `0x20003AE8`–`0x20004AE8`), flash erase and write (write only clears bits, like NOR) and sending the reply (`FUN_00008D10`). The initial RAM comes from `work/gp50-v1.1.0/dsp_ram/`.
 
-**Resultado: 38 de 38 verificações passam:**
-- contagens de todos os blocos (fábrica + VFX + "ausente" em 0, 1, 2, 3, 5, 6, 7, 8; CAB, bloco 9 e bloco 10 intactos);
-- slot com id repetido descartado (vence o anterior), CRC errado e outro alvo recusados, e ordenação por id;
-- `process` do VFX roda a partir da janela do MOD (`0x1000A000`), o "ausente" deixa o buffer intacto, e o índice de fábrica continua escolhendo o mesmo módulo;
-- lista pelo link, com índices 11/12 no MOD e 10 no DLY;
-- instalação por partes no slot 6 (apagar setor, gravar 0x1C0 por vez, validar = 0, ler o cabeçalho de volta), gravação fora do slot recusada (2), módulo maior que a janela recusado (2);
-- novo boot com o slot instalado (reverb 10 + 1 + 1), e boot sem nenhum slot ("ausente" só);
-- uso do heap: 0x4B0 bytes contando a biblioteca de fábrica.
+**Result: 38 of 38 checks pass:**
+- counts of all blocks (factory + VFX + "missing" in 0, 1, 2, 3, 5, 6, 7, 8; CAB, block 9 and block 10 intact);
+- slot with repeated id discarded (the earlier one wins), bad CRC and another target rejected, and ordering by id;
+- VFX `process` runs from the MOD window (`0x1000A000`), the "missing" one leaves the buffer intact, and the factory index still chooses the same module;
+- list over the link, with indices 11/12 in MOD and 10 in DLY;
+- installation in parts in slot 6 (erase sector, write 0x1C0 at a time, validate = 0, read the header back), write outside the slot rejected (2), module larger than the window rejected (2);
+- new boot with the slot installed (reverb 10 + 1 + 1), and boot with no slot ("missing" only);
+- heap usage: 0x4B0 bytes counting the factory library.
 
-**Não coberto pela emulação:** interrupções e o laço de áudio, tempo de CRC32 no boot (≈ 50 KB por slot, sem tabela), cache de XIP depois de gravar, o comportamento real das rotinas de flash em RAM, e o tempo de espera do app por resposta durante um apagamento de 4 KB.
+**Not covered by the emulation:** interrupts and the audio loop, CRC32 time at boot (≈ 50 KB per slot, no table), XIP cache after writing, the real behavior of the flash routines in RAM, and the app's wait timeout for a response during a 4 KB erase.
 
-~~**Pendência para o app (de 5.6, ponto 8):** o DSP não conhece os ids de fábrica…~~ **Resolvido no DSP:** os 93 ids de fábrica ficam todos abaixo de `0x10000000` (o maior é `0x0F000000`, conferido em `sec_65.bin`). O DSP recusa (status 8) ids abaixo disso e de `0xFFFFFF00` para cima, que é a faixa reservada ao app (o registro "ausente" usa `0xFFFFFFFE`). Assim nenhum VFX pode repetir um id de fábrica. Isso é um limite do alvo, que o *target* `gp50` declara. Depois da mudança, o teste do DSP tem **40 de 40** verificações.
+~~**Open item for the app (from 5.6, point 8):** the DSP does not know the factory ids…~~ **Resolved in the DSP:** all 93 factory ids are below `0x10000000` (the largest is `0x0F000000`, checked in `sec_65.bin`). The DSP rejects (status 8) ids below that and from `0xFFFFFF00` upward, which is the range reserved for the app (the "missing" record uses `0xFFFFFFFE`). Thus no VFX can repeat a factory id. This is a limit of the target, which the `gp50` *target* declares. After the change, the DSP test has **40 of 40** checks.
 
-**Gravação a partir de código em flash (lição do GP-150, "An emulator that stubs the flash driver…"):** `vfx_cmd` roda da flash do DSP (XIP) e chama as rotinas de apagar e gravar. As rotinas propriamente ditas rodam em RAM com interrupções desligadas, e é exatamente assim que o handler de fábrica do envio de IR (`0x2000`) grava, também rodando da flash. Isso reduz o risco, mas **não o elimina**: a primeira gravação no pedal deve ser tratada como não testada, com o dono presente e um meio de ler de volta.
+**Writing from code in flash (GP-150 lesson, "An emulator that stubs the flash driver…"):** `vfx_cmd` runs from DSP flash (XIP) and calls the erase and write routines. The routines themselves run in RAM with interrupts disabled, and that is exactly how the factory IR-send handler (`0x2000`) writes, also running from flash. This reduces the risk, but **does not eliminate it**: the first write on the pedal must be treated as untested, with the owner present and a way to read it back.
 
-### 4.8 Patch do app: listas VFX no boot (2026-12-04; simulado, nunca rodado no pedal)
+### 4.8 App patch: VFX lists at boot (2026-12-04; simulated, never run on the pedal)
 
-**`gp` do app = `0x20011658`** (`sethi $gp,#0x20011; ori $gp,$gp,#0x658` em `0x1D24`). Com isso as globais têm endereço fixo: cópia do cabeçalho da biblioteca `0x20004D94` (`gp-0xC8C4`), contagens `0x2000E05C` (`gp-0x35FC`), quadro recebido do DSP `0x20010928` (`gp-0xD30`).
+**App `gp` = `0x20011658`** (`sethi $gp,#0x20011; ori $gp,$gp,#0x658` at `0x1D24`). This gives the globals fixed addresses: library header copy `0x20004D94` (`gp-0xC8C4`), counts `0x2000E05C` (`gp-0x35FC`), frame received from the DSP `0x20010928` (`gp-0xD30`).
 
-**Arquivos:**
-- `patch/app/vfx_app.c` e `vfx_app.ld`: C para NDS32, ligado em CPU `0x16C6C0` (fim da seção), **832 bytes**, sem variáveis em RAM;
-- `patch/app/build.sh` e `tools/patch_app62.py`: compilação e aplicação, conferindo tamanho e bytes originais;
-- `patch/app/test/` e `tools/sim_app_vfx.sh`: teste no simulador GNU da toolchain Andes (`nds32le-elf-run`).
+**Files:**
+- `patch/app/vfx_app.c` and `vfx_app.ld`: C for NDS32, linked at CPU `0x16C6C0` (end of section), **832 bytes**, no variables in RAM;
+- `patch/app/build.sh` and `tools/patch_app62.py`: build and apply, checking size and original bytes;
+- `patch/app/test/` and `tools/sim_app_vfx.sh`: test in the Andes toolchain GNU simulator (`nds32le-elf-run`).
 
-Saída: `work/patched/sec_62_vfx.bin` (0x15CA00 bytes), com `jal 0x16c6c0` em `0x46C6E` e `9F B9` em `0x197A6`.
+Output: `work/patched/sec_62_vfx.bin` (0x15CA00 bytes), with `jal 0x16c6c0` at `0x46C6E` and `9F B9` at `0x197A6`.
 
-**Compilação:** `-std=gnu99 -Os -mcmodel=large -mno-fp-as-gp`, ligado com **`--no-relax`**. Sem isso, o *linker* troca chamadas por `ifcall9` (IFC) e acessos a dados por `addi.gp` relativo ao `_SDA_BASE_` dele, mas o código roda com o `gp` do firmware. O `build.sh` recusa qualquer `ex9`, `ifcall` ou `.gp` na saída. As 62 instruções diferentes que o código usa aparecem todas na desmontagem do firmware.
+**Build:** `-std=gnu99 -Os -mcmodel=large -mno-fp-as-gp`, linked with **`--no-relax`**. Without that, the *linker* replaces calls with `ifcall9` (IFC) and data accesses with `addi.gp` relative to its own `_SDA_BASE_`, but the code runs with the firmware's `gp`. `build.sh` rejects any `ex9`, `ifcall` or `.gp` in the output. The 62 distinct instructions the code uses all appear in the firmware disassembly.
 
-**O que `vfx_boot` faz:**
-1. pergunta a lista ao DSP (`0x3000`, sub 0, uma entrada por consulta). Antes de cada envio zera o `cmd` recebido, para nunca aceitar um quadro velho. Depois da espera confere `cmd`, tamanho, subfunção e número, e repete até 4 vezes;
-2. copia cada registro para RAM (`malloc` do app), conferindo 1–8 parâmetros, tamanho e `rec[9] = FF`, e aceita só os blocos 0, 1, 2, 3, 5, 6, 7 e 8;
-3. monta todas as tabelas novas (fábrica + VFX + "ausente") e confere que o índice de cada VFX é o que o DSP deu (`contagem de fábrica + posição`);
-4. só então troca, bloco a bloco, primeiro a tabela (que contém a antiga) e depois a contagem que o getter confere;
-5. segue para `FUN_00044e92`.
+**What `vfx_boot` does:**
+1. asks the DSP for the list (`0x3000`, sub 0, one entry per query). Before each send it zeroes the received `cmd`, so it never accepts a stale frame. After the wait it checks `cmd`, size, subfunction and number, and repeats up to 4 times;
+2. copies each record to RAM (app `malloc`), checking 1–8 parameters, size and `rec[9] = FF`, and accepts only blocks 0, 1, 2, 3, 5, 6, 7 and 8;
+3. builds all the new tables (factory + VFX + "missing") and checks that each VFX index is the one the DSP gave (`factory count + position`);
+4. only then swaps, block by block, first the table (which contains the old one) and then the count that the getter checks;
+5. continues to `FUN_00044e92`.
 
-Qualquer recusa (DSP sem o patch, status ≠ 0, índice divergente, `malloc` falhando) deixa as listas de fábrica.
+Any rejection (DSP without the patch, status ≠ 0, diverging index, `malloc` failing) leaves the factory lists.
 
-**Simulação:** o simulador roda o **código do próprio firmware** a partir da imagem com o patch:
-- `FUN_000196d8` (carga da biblioteca), o getter `FUN_0001966a`, `FUN_00019746`;
-- `FUN_00019782` com o patch de `0x197A6`, e o tradutor da carga de preset `FUN_000439dc`;
+**Simulation:** the simulator runs the **firmware's own code** from the patched image:
+- `FUN_000196d8` (library load), getter `FUN_0001966a`, `FUN_00019746`;
+- `FUN_00019782` with the `0x197A6` patch, and the preset-load translator `FUN_000439dc`;
 - `vfx_boot`/`vfx_build`.
 
-Quatro pontos da imagem viram `j` para stubs em `0x600000`: `malloc`, envio do link, espera do link e carga do preset inicial. Um DSP falso responde como o patch do DSP e manda um `0x4001` intrometido.
+Four points in the image become `j` to stubs at `0x600000`: `malloc`, link send, link wait and initial preset load. A fake DSP replies like the DSP patch and sends an intruding `0x4001`.
 
-**Resultado: 32 de 32 verificações passam:**
-- contagens de todos os blocos;
-- registros nos índices do DSP, "ausente" no fim de cada bloco e fábrica intacta;
-- id VFX → índice certo e id de fábrica → mesmo índice de antes;
-- id desconhecido → "ausente" (MOD 13, DLY 11; sem VFX, MOD 11);
-- repetição depois do quadro intrometido (4 envios para 3 entradas);
-- recusas: status 1, índice divergente, `rec[9] ≠ FF`, bloco CAB e `malloc` falhando no meio.
+**Result: 32 of 32 checks pass:**
+- counts of all blocks;
+- records at the DSP indices, "missing" at the end of each block and factory intact;
+- VFX id → correct index and factory id → same index as before;
+- unknown id → "missing" (MOD 13, DLY 11; without VFX, MOD 11);
+- retry after the intruding frame (4 sends for 3 entries);
+- rejections: status 1, diverging index, `rec[9] ≠ FF`, CAB block and `malloc` failing midway.
 
-**Não coberto:** outras tarefas e a tela (como a lista e o nome do "ausente" aparecem), o link real e o tempo, `FUN_00046c52` (restauração de fábrica; usa as listas já montadas). **Dependência:** com o app patchado e o DSP original, o DSP não responde ao `0x3000`. O app então repete o envio pelo mecanismo de tempo-limite dele (`FUN_000469be`, `FUN_0004699c`; acima de 10 tentativas chama `FUN_00047a86`, efeito não decifrado). **As duas seções precisam ser gravadas juntas.**
+**Not covered:** other tasks and the screen (how the list and the "missing" name appear), the real link and timing, `FUN_00046c52` (factory restore; uses the lists already built). **Dependency:** with the patched app and the original DSP, the DSP does not answer `0x3000`. The app then repeats the send through its timeout mechanism (`FUN_000469be`, `FUN_0004699c`; above 10 attempts it calls `FUN_00047a86`, effect not deciphered). **Both sections must be flashed together.**
 
-### 4.9 Patch do app: transporte `spec/08` no USB (2026-12-04; simulado, nunca rodado no pedal)
+### 4.9 App patch: `spec/08` transport over USB (2026-12-04; simulated, never run on the pedal)
 
-**Mais dois ganchos** (bytes originais conferidos por `tools/patch_app62.py`):
-- **`0x4C0A6`: `jal 0x16520` (`49 FE 52 3D`) → `jal vfx_usb_in`.** Mesmos argumentos (destino `gp-0xB8`, buffer USB `*(gp-0x150)`, tamanho `*(gp-0x14C)`). Uma transferência que começa com o evento `CIN 4, F0 7F`, ou que continua um quadro VFX já aberto, é tratada pelo patch e devolve 0; com 0, `FUN_000438f0` não faz nada. **Todo o resto vai para o `FUN_00016520` original**, então o protocolo Valeton e o MIDI comum não mudam. Isso contorna o limite de 0x40 bytes do montador original: um quadro VFX tem até ≈ 250 bytes e chega em várias transferências USB.
-- **`0x46B76`: `jal 0x1573e` (`49 FE 75 E4`) → `jal vfx_rx_hook`.** É o fim comum do receptor do link para quadros que nenhum tratador pegou (e para `0x6000`, `0x5002`, `0x7004`, `0x7005`). Se o comando é `0x3000`, copia a resposta para o estado do patch e conta; em qualquer caso chama `FUN_0001573e`.
+**Two more hooks** (original bytes checked by `tools/patch_app62.py`):
+- **`0x4C0A6`: `jal 0x16520` (`49 FE 52 3D`) → `jal vfx_usb_in`.** Same arguments (destination `gp-0xB8`, USB buffer `*(gp-0x150)`, size `*(gp-0x14C)`). A transfer that starts with the event `CIN 4, F0 7F`, or that continues an already open VFX frame, is handled by the patch and returns 0; with 0, `FUN_000438f0` does nothing. **Everything else goes to the original `FUN_00016520`**, so the Valeton protocol and ordinary MIDI do not change. This gets around the original assembler's 0x40-byte limit: a VFX frame is up to ≈ 250 bytes and arrives in several USB transfers.
+- **`0x46B76`: `jal 0x1573e` (`49 FE 75 E4`) → `jal vfx_rx_hook`.** This is the common end of the link receiver for frames no handler took (and for `0x6000`, `0x5002`, `0x7004`, `0x7005`). If the command is `0x3000`, it copies the response to the patch state and counts it; in any case it calls `FUN_0001573e`.
 
-**Estado em RAM:** `vfx_build` agora começa trocando a cópia do cabeçalho da biblioteca por uma cópia maior (os mesmos 0x3C bytes, seguidos do estado do patch, com a marca `'AXFV'`), numa escrita. Isso vale mesmo quando a lista é recusada, para que o protocolo funcione e possa instalar efeitos mesmo sem nenhum VFX válido.
+**State in RAM:** `vfx_build` now starts by swapping the library header copy for a larger copy (the same 0x3C bytes, followed by the patch state, with the `'AXFV'` marker), in one write. This applies even when the list is rejected, so the protocol works and can install effects even without any valid VFX.
 
-**Pedidos ao DSP fora da tarefa do DSP:** o envio de IR de fábrica (`FUN_00019a4e`, chamado pela tarefa principal) **só enfileira** quadros (`FUN_0004650e` → `FUN_00015480`) e não espera. Quem envia e recebe é a tarefa do DSP (`FUN_00027af0` → `FUN_00046a0a`). A fila tem 12 entradas (`gp-0x8998` escrita, `gp-0x8996` leitura) e `FUN_00015480` **não confere se está cheia**. O patch segue a mesma regra: `dsp_txn` espera vaga na fila, enfileira um pedido com espera = 1 e aguarda (com `FUN_0005cb88(1)`) a resposta que o gancho captura, com tempo-limite. Nunca chama a espera síncrona da tarefa do DSP.
+**Requests to the DSP outside the DSP task:** the factory IR send (`FUN_00019a4e`, called by the main task) **only enqueues** frames (`FUN_0004650e` → `FUN_00015480`) and does not wait. The DSP task (`FUN_00027af0` → `FUN_00046a0a`) is what sends and receives. The queue has 12 entries (`gp-0x8998` write, `gp-0x8996` read) and `FUN_00015480` **does not check whether it is full**. The patch follows the same rule: `dsp_txn` waits for a queue slot, enqueues a request with wait = 1 and waits (with `FUN_0005cb88(1)`) for the response that the hook captures, with a timeout. It never calls the DSP task's synchronous wait.
 
-**Comandos (`spec/08`):**
-- `0x1003`: protocolo 1, ABI 1, alvo `gp50`, 8 slots de 0x10000. Cada slot é lido pelo DSP (sub 4, 64 bytes): todo `FF` = vazio; `VFX\0` = id, bloco e nome do cabeçalho; outro conteúdo = ocupado com id 0.
-- `0x1000`: a mensagem inteira fica em RAM, porque o PC manda os pacotes seguidos, a cada 2 ms, sem controle por pacote (`tools/upload.py`). Ao completar, o patch manda o ACK, depois apaga os setores do slot e grava em partes de 0x1C0 pelo DSP, valida (sub 3) e responde `status, slot`. Status: 1 slot fora de 1–8; 2 maior que o slot ou sem memória; 7 falha ou tempo-limite do DSP; os demais vêm da validação do DSP.
-- `0x1001`: conta as entradas do bloco **sem o "ausente"**. Para um VFX (flag 1), lê pelo DSP o cabeçalho do contêiner e o do registro e depois a descrição pronta do registro (`+0x14`/`+0x18`). Se não conseguir, converte do registro 4.1. Para os de fábrica, converte do registro 4.1: nome, categoria, mín./máx./passo/padrão, posição, unidade 0, sem flags, sem sincronia, sem sufixo, sem opções. O wah (bloco 2 do spec) tem contagem 0.
-- Respostas ao PC: mensagem com `P = 3`, em quadros de **16 bytes de dados** (43 bytes MIDI, que cabem nos 0x40 bytes de uma transferência USB de `FUN_000431ba`), enviados por `FUN_000432a2(quadro, tam, 0)`. O spec permite pacotes menores que 119 bytes.
-- Quadros com `chk` errado ou fora de ordem são ignorados, sem ACK. O ACK do PC às respostas (TOTAL = 0) é ignorado. `0x1002` (reinício, opcional) não foi implementado.
+**Commands (`spec/08`):**
+- `0x1003`: protocol 1, ABI 1, target `gp50`, 8 slots of 0x10000. Each slot is read by the DSP (sub 4, 64 bytes): all `FF` = empty; `VFX\0` = id, block and name from the header; other content = occupied with id 0.
+- `0x1000`: the whole message stays in RAM, because the PC sends the packets back-to-back, every 2 ms, with no per-packet control (`tools/upload.py`). When complete, the patch sends the ACK, then erases the slot sectors and writes in 0x1C0 parts via the DSP, validates (sub 3) and replies `status, slot`. Status: 1 slot outside 1–8; 2 larger than the slot or out of memory; 7 DSP failure or timeout; the others come from DSP validation.
+- `0x1001`: counts the block's entries **without the "missing" one**. For a VFX (flag 1), it reads the container header and the record header from the DSP and then the record's prepared description (`+0x14`/`+0x18`). If it cannot, it converts from the 4.1 record. For factory effects, it converts from the 4.1 record: name, category, min./max./step/default, position, unit 0, no flags, no sync, no suffix, no options. The wah (spec block 2) has count 0.
+- Replies to the PC: message with `P = 3`, in frames of **16 data bytes** (43 MIDI bytes, which fit in the 0x40 bytes of a USB transfer from `FUN_000431ba`), sent by `FUN_000432a2(frame, size, 0)`. The spec allows packets smaller than 119 bytes.
+- Frames with a wrong `chk` or out of order are ignored, with no ACK. The PC's ACK to the replies (TOTAL = 0) is ignored. `0x1002` (restart, optional) was not implemented.
 
-**Simulação** (`tools/sim_app_vfx.sh`): agora com mais três funções desviadas para stubs (`free`, `FUN_0005cb88` e o envio USB `FUN_000432a2`), um PC falso que monta transferências USB-MIDI de 16 eventos e um DSP falso com flash de slots. O gancho do receptor real roda como o receptor faria. **54 de 54 verificações passam**:
-- as 32 anteriores;
-- ACK com o SEQ do PC;
-- `0x1003` (slot ocupado e vazio);
-- `0x1001`: fábrica (contagem 13 no MOD, com 2 VFX e sem o "ausente"), VFX com a descrição lida do slot, VFX com slot ilegível (descrição do registro), passou do fim, wah;
-- `0x1000`: grava no slot 3, que fica idêntico ao contêiner (1 apagamento, 1 gravação, 1 validação); slot 9 recusado (1); contêiner danificado (4, pela validação do DSP);
-- `chk` errado sem ACK, todo quadro ao PC cabe numa transferência e tem `chk` válido;
-- um quadro SysEx Valeton passa pelo `FUN_00016520` original e sai igual.
+**Simulation** (`tools/sim_app_vfx.sh`): now with three more functions branched to stubs (`free`, `FUN_0005cb88` and the USB send `FUN_000432a2`), a fake PC that assembles 16-event USB-MIDI transfers and a fake DSP with slot flash. The real receiver hook runs as the receiver would. **54 of 54 checks pass:**
+- the previous 32;
+- ACK with the PC's SEQ;
+- `0x1003` (occupied and empty slot);
+- `0x1001`: factory (count 13 in MOD, with 2 VFX and without the "missing"), VFX with the description read from the slot, VFX with an unreadable slot (record description), past the end, wah;
+- `0x1000`: writes to slot 3, which ends up identical to the container (1 erase, 1 write, 1 validation); slot 9 rejected (1); damaged container (4, by DSP validation);
+- wrong `chk` with no ACK, every frame to the PC fits in one transfer and has a valid `chk`;
+- a Valeton SysEx frame goes through the original `FUN_00016520` and comes out the same.
 
-Código do app: **4.152 bytes**. As 90 instruções diferentes aparecem todas no firmware.
+App code: **4,152 bytes**. The 90 distinct instructions all appear in the firmware.
 
-**Não coberto, e riscos:**
-- a concorrência real entre a tarefa principal e a do DSP, que no simulador responde dentro do `delay`;
-- o tempo: uma gravação de ≈ 50 KB pede ≈ 13 apagamentos e ≈ 115 partes pelo link, e **pode passar dos 5 s** que `tools/upload.py` espera pela resposta (não medido);
-- a memória livre do heap do app para a mensagem inteira (o heap tem ≈ 180 KB, de `0x2001F3B0` a `0x2004C000`; o livre em execução é desconhecido);
-- a pilha da tarefa principal (o patch usa pouca, porque os buffers ficam no estado);
-- o comportamento do driver USB com 16 eventos por transferência.
+**Not covered, and risks:**
+- the real concurrency between the main task and the DSP task, which in the simulator responds within the `delay`;
+- timing: a write of ≈ 50 KB needs ≈ 13 erases and ≈ 115 parts over the link, and **may exceed the 5 s** that `tools/upload.py` waits for the response (not measured);
+- the app heap's free memory for the whole message (the heap has ≈ 180 KB, from `0x2001F3B0` to `0x2004C000`; the free amount at runtime is unknown);
+- the main task's stack (the patch uses little, because the buffers are in the state);
+- the USB driver's behavior with 16 events per transfer.
 
-## 5b. Protocolo com o PC/Suite (`ProtocolAnalysis.c`, Ghidra, só análise)
+## 5b. Protocol with the PC/Suite (`ProtocolAnalysis.c`, Ghidra, analysis only)
 
-**Dois enlaces, mesmo despachante.** A tarefa principal (`FUN_0004beae`) recebe:
-- mensagem **`0xF01`** (USB MIDI): `FUN_00016520` junta os pacotes USB-MIDI num quadro SysEx de até 0x40 bytes e chama **`FUN_000438f0`** (enlace 0, só ativo com a flag `gp-0xB900`);
-- mensagem **`0x1001`** (quadro com 2 bytes antes do `F0`, como no BLE MIDI; **BLE não confirmado**): **`FUN_00043724`** (enlace 1); se o quadro não é SysEx do protocolo, vai para o MIDI comum (`FUN_000165e2`).
-Lição do GP-150 confirmada: há mais de um enlace; o patch VFX deve entrar no enlace USB (`FUN_000438f0`).
+**Two links, same dispatcher.** The main task (`FUN_0004beae`) receives:
+- message **`0xF01`** (USB MIDI): `FUN_00016520` joins the USB-MIDI packets into a SysEx frame of up to 0x40 bytes and calls **`FUN_000438f0`** (link 0, active only with the `gp-0xB900` flag);
+- message **`0x1001`** (frame with 2 bytes before `F0`, as in BLE MIDI; **BLE not confirmed**): **`FUN_00043724`** (link 1); if the frame is not a protocol SysEx, it goes to ordinary MIDI (`FUN_000165e2`).
+GP-150 lesson confirmed: there is more than one link; the VFX patch must enter through the USB link (`FUN_000438f0`).
 
-**Quadro (pacote):** `F0`, depois cada byte em dois nibbles (alto primeiro) (`FUN_0004089c`), `F7`. Decodificado: `[crc][total de pacotes][índice][tamanho][dados…]`, CRC-8 (`FUN_0001540a`) sobre `[total..dados]`. Os pacotes de uma mensagem são juntados num buffer do heap de **no máximo 0x2000 bytes** (`FUN_00043876`/`FUN_000438a6`); quando o último chega, a mensagem vai para **`FUN_00043374(msg, tamanho, enlace)`**. Resposta de status `FUN_000408e8(enlace, código)`: payload `01 00 03 14 08 código` (`0x14` = ACK, como no GP-5). Envio: `FUN_0004085c` (nibbles) → `FUN_000432a2` → `FUN_000431ba` (enlace 0, pacotes ≤ 0x40) ou `FUN_000431e8` (enlace 1).
+**Frame (packet):** `F0`, then each byte in two nibbles (high first) (`FUN_0004089c`), `F7`. Decoded: `[crc][total packets][index][size][data…]`, CRC-8 (`FUN_0001540a`) over `[total..data]`. The packets of a message are joined in a heap buffer of **at most 0x2000 bytes** (`FUN_00043876`/`FUN_000438a6`); when the last one arrives, the message goes to **`FUN_00043374(msg, size, link)`**. Status reply `FUN_000408e8(link, code)`: payload `01 00 03 14 08 code` (`0x14` = ACK, as on the GP-5). Send: `FUN_0004085c` (nibbles) → `FUN_000432a2` → `FUN_000431ba` (link 0, packets ≤ 0x40) or `FUN_000431e8` (link 1).
 
-**Despacho por `msg[0], msg[1]`** (`FUN_00043374`):
-- **`12 xx` = consulta** → `FUN_000429b4(i)` → tabela **`0x140BB0`**: `30`→0 (estado; é a consulta que respondeu `11 30 01 00` no pedal), `40`→1, `10`→2, `41`→3, `45`→4, `20`→5, `50`→6, `24`→7, `1A`→8, `1C`→10, `32`→11; tratados à parte: `25`, `43`, `4F`.
-- **`11 xx` = escrita** → `FUN_000429a0(i, dados)` → tabela **`0x140BE0`** (22 entradas): `11`→0, `44`→1, `47`→2, `48`→3, `49`→4, `4A`→5, `42`→6, `3F`→7, `4B`→8, `31`→9, `1F`→10, `43`→11, `4F`→12, `4C`→13, `4D`→14, `15`/`51`/`52`/`53`/`40`→15–19, `5A`→20, `33`→21. **As entradas 15–19 apontam para `FUN_0004215c` ("Invalid Upper Command")**: esses cinco comandos não existem no GP-50. Tratados à parte: `13`, `21`, `22`, `23`, `25`, `26`, `27`, `46` (`FUN_00042fd8`) e **`6F`**.
-- **`11 6F`**: responde ACK, desliga um pino de controle, espera 100 ms e chama `FUN_00049ff6`, que desliga periféricos e **salta para o endereço 0** (o carregador de fábrica). Pode ser o "entrar em atualização" do GP-5 ou só reiniciar; **não testar** (ver `LESSONS.md`, "Record where every claim about the flasher came from").
-- Notificações do pedal para o PC: 57 rotinas na tabela `0x140AF0`, chamadas por `FUN_00043182(i, …)` (quadros `12 42`, `12 43`, `12 4D`…).
-- Leitores de preset pelo protocolo: `FUN_00041edc` e `FUN_00042a26` (via `FUN_0004972e`, seção 4.4).
+**Dispatch by `msg[0], msg[1]`** (`FUN_00043374`):
+- **`12 xx` = query** → `FUN_000429b4(i)` → table **`0x140BB0`**: `30`→0 (state; this is the query that answered `11 30 01 00` on the pedal), `40`→1, `10`→2, `41`→3, `45`→4, `20`→5, `50`→6, `24`→7, `1A`→8, `1C`→10, `32`→11; handled separately: `25`, `43`, `4F`.
+- **`11 xx` = write** → `FUN_000429a0(i, data)` → table **`0x140BE0`** (22 entries): `11`→0, `44`→1, `47`→2, `48`→3, `49`→4, `4A`→5, `42`→6, `3F`→7, `4B`→8, `31`→9, `1F`→10, `43`→11, `4F`→12, `4C`→13, `4D`→14, `15`/`51`/`52`/`53`/`40`→15–19, `5A`→20, `33`→21. **Entries 15–19 point to `FUN_0004215c` ("Invalid Upper Command")**: those five commands do not exist on the GP-50. Handled separately: `13`, `21`, `22`, `23`, `25`, `26`, `27`, `46` (`FUN_00042fd8`) and **`6F`**.
+- **`11 6F`**: replies ACK, drives a control pin low, waits 100 ms and calls `FUN_00049ff6`, which turns off peripherals and **jumps to address 0** (the factory loader). It may be the GP-5's "enter update" or just a reboot; **do not test** (see `LESSONS.md`, "Record where every claim about the flasher came from").
+- Notifications from the pedal to the PC: 57 routines in table `0x140AF0`, called by `FUN_00043182(i, …)` (frames `12 42`, `12 43`, `12 4D`…).
+- Preset readers through the protocol: `FUN_00041edc` and `FUN_00042a26` (via `FUN_0004972e`, section 4.4).
 
-**Onde entram os comandos VFX (`spec/08`):** os quadros VFX são `F0 7F chk …`; nos do Valeton o byte depois de `F0` é sempre um nibble (`00`–`0F`). **Os dois se separam pelo segundo byte**, então o gancho natural é a entrada de `FUN_000438f0` (enlace USB): se `buf[1] == 0x7F`, desviar para o tratador VFX e não passar ao decodificador do Valeton. Pendências: (a) `FUN_00016520` limita o quadro montado a **0x40 bytes**, e um pacote VFX tem até 119 bytes de dados em nibbles (cerca de 250 bytes): o gancho tem de vir **antes** desse limite ou o *target* declara pacotes menores; (b) a resposta VFX precisa do caminho de envio USB (`FUN_000431ba`, pacotes de até 0x40 bytes); (c) **o tamanho da mensagem VFX** (container inteiro) não cabe no buffer de 0x2000 do Valeton: o tratador VFX precisa do próprio buffer ou de gravação por partes. Nenhum comando do Valeton precisa ser removido.
+**Where the VFX commands go (`spec/08`):** VFX frames are `F0 7F chk …`; in Valeton's, the byte after `F0` is always a nibble (`00`–`0F`). **The two are distinguished by the second byte**, so the natural hook is the entry of `FUN_000438f0` (USB link): if `buf[1] == 0x7F`, branch to the VFX handler and do not pass it to the Valeton decoder. Open items: (a) `FUN_00016520` limits the assembled frame to **0x40 bytes**, and a VFX packet has up to 119 data bytes in nibbles (about 250 bytes): the hook must come **before** that limit or the *target* must declare smaller packets; (b) the VFX response needs the USB send path (`FUN_000431ba`, packets up to 0x40 bytes); (c) **the VFX message size** (whole container) does not fit in Valeton's 0x2000 buffer: the VFX handler needs its own buffer or part-by-part writing. No Valeton command needs to be removed.
 
-## 6. O que não foi encontrado
+## 6. What was not found
 
-- Nenhuma instrução `sethi` carrega `0x190` (`0x190000`). Há `sethi #0x1a0/0x1b0/0x1d0` perto de `0x9692`, `0x39224` e `0x3981E`, não examinados. O acesso à seção `0x65` provavelmente passa por um endereço base calculado ou por uma API de flash.
-- ~~Leitores da tabela de efeitos~~ **Resolvido na seção 4.2** (getter único `FUN_0001966a`). Ainda falta provar que nenhum outro código lê a seção `0x65` por outro caminho (ex.: carga de preset lendo `0x190000` direto, protocolo com o Suite).
-- ~~Ponto de boot~~ **Encontrado:** `FUN_000196d8(0x1a0000)` em `0x4C02A` (seção 4.2). Falta confirmar a ordem em relação à carga do primeiro preset.
-- Taxa de áudio: não medida.
-- Protocolo SysEx do app original com o Suite: não mapeado (ver `ProtocolAnalysis.c`).
-- Memória livre no DSP e no app: não medida.
+- No `sethi` instruction loads `0x190` (`0x190000`). There are `sethi #0x1a0/0x1b0/0x1d0` near `0x9692`, `0x39224` and `0x3981E`, not examined. Access to section `0x65` probably goes through a calculated base address or a flash API.
+- ~~Effect table readers~~ **Resolved in section 4.2** (single getter `FUN_0001966a`). It remains to prove that no other code reads section `0x65` through another path (e.g. preset load reading `0x190000` directly, protocol with the Suite).
+- ~~Boot point~~ **Found:** `FUN_000196d8(0x1a0000)` at `0x4C02A` (section 4.2). The order relative to the first preset load remains to be confirmed.
+- Audio rate: not measured.
+- SysEx protocol of the original app with the Suite: not mapped (see `ProtocolAnalysis.c`).
+- Free memory in the DSP and the app: not measured.
 
-## 7. Próximos passos da Fase 2
+## 7. Next steps of Phase 2
 
-1. ~~Localizar as referências à biblioteca~~ Feito (4.2). ~~Como o preset referencia o efeito~~ Feito (4.3). ~~Como o efeito chega ao DSP~~ Feito em parte (5): o DSP usa o **índice**.
-2. ~~Achar o carregador de módulos no DSP~~ Feito (5.2, 5.3). Restos: `r3`/7º argumento de `process`, uso de `0x29000000`, mapa dos slots de IR/Tone Clone, se o *updater* residente apaga a região inteira de `0x67`.
-3. ~~Confirmar que nenhum outro código lê `0x190000`/`0x1A0000`~~ Feito (4.4), com correções: a leitura de fábrica vai até `0x1A8FFF`; `0x1B0000` e `0x1B8000` estão em uso.
-4. ~~Mapear o protocolo USB com o Suite~~ Feito em parte (5b). Falta: o significado de cada `11 xx`/`12 xx` (só índices e handlers), o que `11 6F` faz no carregador, confirmar que o enlace 1 é BLE, e onde `FUN_00016520` limita a 0x40 bytes (impacto no tamanho de pacote VFX).
-5. Descobrir o significado do byte `+4` do registro e dos tamanhos `0x3DF4`/`0x3C0C` do cabeçalho.
-6. Medir a taxa de áudio (constantes indicam 44,1 kHz) e a RAM livre do app.
-7. ~~Ponto de patch do app para efeito ausente~~ Desenhado (4.5); espaço de código do app medido (4.6). ~~Ordem GUI × gancho~~ (4.7), ~~heap do DSP~~ (5.4), ~~onde ficam os slots~~ (S2, `vfx-gp50.md` 5.1g). ~~Desvio no receptor~~ (desnecessário), ~~tabela de comandos do DSP~~ (grupo 3, `0x949C`), ~~chamada `FUN_00005274`~~ (`0x65D6`): seção 5.5. ~~Ponteiro do dispositivo de flash~~ (`0x20001EF4`), ~~formato do slot~~ (contêiner v5, registro `gp50` ABI 1), ~~limite de `0x63`~~ (64 KB pelo arranjo): seção 5.6. ~~Código do patch do DSP~~ escrito e emulado (5.7). ~~`vfx_boot` e os patches `0x197A6`/`0x46C6E`~~ escritos e simulados (4.8). ~~Entrada `F0 7F` com `0x1000`/`0x1001`/`0x1003`~~ escrita e simulada (4.9). Falta: o *target* `gp50` do spec (perfil: porta `GP-50 MIDI`, `container.max_bytes` 0x10000, ids ≥ `0x10000000`, blocos aceitos); o tempo de uma gravação contra o tempo-limite da ferramenta; o que o atualizador apaga em `0x67` (só com J7 ou pedal); ~~refazer o HTFW~~ feito: `tools/build_htfw_gp50.py` (LZO1X-1, recompressão do original byte a byte igual) e imagens em `work/release/` (2026-12-04); gravador `tools/gp50tool.py` (não usado no pedal).
+1. ~~Locate the references to the library~~ Done (4.2). ~~How the preset references the effect~~ Done (4.3). ~~How the effect reaches the DSP~~ Partly done (5): the DSP uses the **index**.
+2. ~~Find the module loader in the DSP~~ Done (5.2, 5.3). Remaining: `r3`/7th argument of `process`, use of `0x29000000`, map of the IR/Tone Clone slots, whether the resident *updater* erases the whole `0x67` region.
+3. ~~Confirm that no other code reads `0x190000`/`0x1A0000`~~ Done (4.4), with corrections: the factory read goes up to `0x1A8FFF`; `0x1B0000` and `0x1B8000` are in use.
+4. ~~Map the USB protocol with the Suite~~ Partly done (5b). Remaining: the meaning of each `11 xx`/`12 xx` (only indices and handlers), what `11 6F` does in the loader, confirm that link 1 is BLE, and where `FUN_00016520` limits to 0x40 bytes (impact on VFX packet size).
+5. Discover the meaning of byte `+4` of the record and of the header sizes `0x3DF4`/`0x3C0C`.
+6. Measure the audio rate (constants indicate 44.1 kHz) and the app's free RAM.
+7. ~~App patch point for a missing effect~~ Designed (4.5); app code space measured (4.6). ~~GUI × hook order~~ (4.7), ~~DSP heap~~ (5.4), ~~where the slots go~~ (S2, `vfx-gp50.md` 5.1g). ~~Branch in the receiver~~ (unnecessary), ~~DSP command table~~ (group 3, `0x949C`), ~~`FUN_00005274` call~~ (`0x65D6`): section 5.5. ~~Flash device pointer~~ (`0x20001EF4`), ~~slot format~~ (v5 container, `gp50` record ABI 1), ~~`0x63` limit~~ (64 KB by layout): section 5.6. ~~DSP patch code~~ written and emulated (5.7). ~~`vfx_boot` and the `0x197A6`/`0x46C6E` patches~~ written and simulated (4.8). ~~`F0 7F` entry with `0x1000`/`0x1001`/`0x1003`~~ written and simulated (4.9). Remaining: the spec's `gp50` *target* (profile: `GP-50 MIDI` port, `container.max_bytes` 0x10000, ids ≥ `0x10000000`, accepted blocks); the duration of a write against the tool's timeout; what the updater erases in `0x67` (only with J7 or the pedal); ~~redo the HTFW~~ done: `tools/build_htfw_gp50.py` (LZO1X-1, recompression of the original byte-for-byte identical) and images in `work/release/` (2026-12-04); flasher `tools/gp50tool.py` (not used on the pedal).

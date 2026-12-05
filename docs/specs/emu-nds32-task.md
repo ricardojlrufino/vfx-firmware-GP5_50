@@ -1,30 +1,30 @@
-# Tarefa: interpretador NDS32 para o emulador do GP-50
+# Task: NDS32 interpreter for the GP-50 emulator
 
-Contexto: queremos rodar o app do Valeton GP-50 (CPU Andes NDS32, V3S, little-endian) num emulador no PC, para ver o display (160x128, LVGL) e acionar botões. Leia `docs/specs/gp50-gui-emulator.md` (achados) e `docs/specs/gp50-firmware-map.md` seção 1 (mapa de endereços). Esta tarefa é só o **núcleo da CPU**; o boot completo e os periféricos vêm depois.
+Context: we want to run the Valeton GP-50 app (Andes NDS32 CPU, V3S, little-endian) in an emulator on the PC, to see the display (160x128, LVGL) and drive the buttons. Read `docs/specs/gp50-gui-emulator.md` (findings) and `docs/specs/gp50-firmware-map.md` section 1 (address map). This task is only the **CPU core**; full boot and peripherals come later.
 
-## Entradas
-- Código do app: `work/gp50-v1.1.0/sec_62.bin`. Endereço da CPU = `0x10000` + offset no arquivo (linkado em `0x10000`). Assinatura `0xB0BEBDC9` no offset `0xC0`.
-- Desmontagem de referência (objdump da Andes, **sem** somar `0x10000`): `work/gp50-v1.1.0/sec_62.dis` (455.950 linhas).
-- Toolchain: `../frost-work/toolchains/andes/v3s/nds32le-elf-mculib-v3s/bin/nds32le-elf-{gcc,as,ld,objdump,run}`. O `nds32le-elf-run` é o simulador de referência (use-o para validar).
-- O firmware usa instruções de 16 e 32 bits misturadas (bit 31 da primeira meia-palavra = 0 → 32 bits? confirme na ISA), `push25`/`pop25`, `jr5`/`ret5`, `lmw`/`smw`, `maddr32`, `abs`, `add_slli`/`or_slli`, `bnec`/`beqc`, gp-relativo (`lwi.gp`, `addi.gp`), **ponto flutuante de dupla precisão** (`fmfdr`, `fmtdr`, `fcpysd`; registradores `fd0…`), possivelmente `ex9.it` e instruções de sistema (`mfsr`/`mtsr`, `iret`, `syscall`). Faça a lista real a partir do `.dis`.
+## Inputs
+- App code: `work/gp50-v1.1.0/sec_62.bin`. CPU address = `0x10000` + file offset (linked at `0x10000`). Signature `0xB0BEBDC9` at offset `0xC0`.
+- Reference disassembly (Andes objdump, **without** adding `0x10000`): `work/gp50-v1.1.0/sec_62.dis` (455,950 lines).
+- Toolchain: `../frost-work/toolchains/andes/v3s/nds32le-elf-mculib-v3s/bin/nds32le-elf-{gcc,as,ld,objdump,run}`. `nds32le-elf-run` is the reference simulator (use it for validation).
+- The firmware uses mixed 16- and 32-bit instructions (bit 31 of the first halfword = 0 → 32 bits? confirm in the ISA), `push25`/`pop25`, `jr5`/`ret5`, `lmw`/`smw`, `maddr32`, `abs`, `add_slli`/`or_slli`, `bnec`/`beqc`, gp-relative (`lwi.gp`, `addi.gp`), **double-precision floating point** (`fmfdr`, `fmtdr`, `fcpysd`; registers `fd0…`), possibly `ex9.it` and system instructions (`mfsr`/`mtsr`, `iret`, `syscall`). Build the real list from the `.dis`.
 
-## Entrega (tudo em `emu/`, nada fora)
-1. **Núcleo em C** (`emu/nds32.c`, `emu/nds32.h`), sem dependências além da libc, compilável com `gcc` do host como biblioteca compartilhada (`emu/libnds32.so`). Pontos obrigatórios da API:
-   - criar/destruir CPU; registradores `r0…r31` (`gp`=r29, `fp`=r28, `lp`=r30, `sp`=r31), `pc`, registradores de sistema usados, FPU.
-   - memória: mapa de regiões RAM/ROM plano e **callbacks de MMIO** (`read(addr,size)` / `write(addr,size,val)`) por faixa de endereços (o GPIO fica em `0x40010000`, ver docs).
-   - **ganchos de código**: registrar um callback em um endereço de função; quando o `pc` chega lá, o callback roda (pode ler/escrever registradores e memória) e a execução continua em `lp` (ou onde o callback mandar). É assim que vamos desviar `malloc`, FreeRTOS, `0x40786` (flush do LVGL) etc.
-   - `run(max_instr)`, `step()`, parada por endereço, contagem de instruções, **trace opcional** (pc, opcode, mnemônico) para depuração, parada clara em instrução desconhecida (imprime pc e bytes, nunca segue em silêncio).
-   - interrupções e exceções: só o necessário para um futuro tick (`raise_irq(n)`, vetores); pode ficar como esqueleto documentado.
-2. **Wrapper Python** `emu/nds32.py` (ctypes) com a mesma API.
-3. **Testes** em `emu/tests/`:
-   - **Decodificação:** para cada instrução do `sec_62.dis`, o decodificador próprio deve concordar com o objdump (mnemônico, operandos, tamanho). Relate cobertura e as divergências.
-   - **Execução diferencial:** compile programas pequenos com o gcc da Andes (aritmética, desvios, laços, `lmw/smw`, `push25/pop25`, acessos gp-relativos, double FP, divisão/multiplicação, load/store com sinal e sem sinal, desalinhado se o hardware permitir) e rode no `nds32le-elf-run` e no seu núcleo; compare registradores finais e memória. Automatize com um `Makefile` ou script (`make test`).
-   - **Smoke no firmware real:** carregue `sec_62.bin` em `0x10000` e execute funções puras sem periféricos (ex.: `FUN_000d0c6c`, o memset em `0xd0c6c`, e `FUN_000d0d3c`, o snprintf em `0xd0d3c`) chamando-as via o wrapper; confira o resultado.
-4. `emu/README.md` curto: como compilar, a API, o que foi validado, o que ficou sem suporte.
+## Deliverable (everything in `emu/`, nothing outside)
+1. **C core** (`emu/nds32.c`, `emu/nds32.h`), no dependencies beyond libc, buildable with the host `gcc` as a shared library (`emu/libnds32.so`). Required API points:
+   - create/destroy CPU; registers `r0…r31` (`gp`=r29, `fp`=r28, `lp`=r30, `sp`=r31), `pc`, used system registers, FPU.
+   - memory: flat RAM/ROM region map and **MMIO callbacks** (`read(addr,size)` / `write(addr,size,val)`) per address range (GPIO is at `0x40010000`, see docs).
+   - **code hooks**: register a callback at a function address; when `pc` reaches it, the callback runs (it may read/write registers and memory) and execution continues at `lp` (or wherever the callback says). This is how we will branch `malloc`, FreeRTOS, `0x40786` (LVGL flush), etc.
+   - `run(max_instr)`, `step()`, stop by address, instruction count, **optional trace** (pc, opcode, mnemonic) for debugging, a clear stop on an unknown instruction (print pc and bytes, never continue silently).
+   - interrupts and exceptions: only what a future tick needs (`raise_irq(n)`, vectors); may remain a documented skeleton.
+2. **Python wrapper** `emu/nds32.py` (ctypes) with the same API.
+3. **Tests** in `emu/tests/`:
+   - **Decoding:** for each instruction in `sec_62.dis`, our decoder must agree with objdump (mnemonic, operands, size). Report coverage and divergences.
+   - **Differential execution:** build small programs with the Andes gcc (arithmetic, branches, loops, `lmw/smw`, `push25/pop25`, gp-relative accesses, double FP, division/multiplication, signed and unsigned load/store, unaligned if the hardware allows) and run them in `nds32le-elf-run` and in your core; compare final registers and memory. Automate with a `Makefile` or script (`make test`).
+   - **Smoke on the real firmware:** load `sec_62.bin` at `0x10000` and run pure functions without peripherals (e.g. `FUN_000d0c6c`, the memset at `0xd0c6c`, and `FUN_000d0d3c`, the snprintf at `0xd0d3c`) by calling them through the wrapper; check the result.
+4. Short `emu/README.md`: how to build, the API, what was validated, what remains unsupported.
 
-## Regras
-- Escreva **só dentro de `emu/`**. Não altere `docs/`, `tools/`, `patch/`, `work/` nem a toolchain. Não faça commit nem use git (o dono do repo comita).
-- Trate `sec_62.bin`/`sec_62.dis` como somente leitura. Sem rede.
-- Desempenho importa (o firmware vai rodar milhões de instruções por segundo no boot): decodifique com tabela/switch, não com busca linear; evite alocação por instrução.
-- Não invente semântica: onde a ISA for ambígua, confira com o `nds32le-elf-run` e anote a decisão no README.
-- Ao final, diga exatamente o que passou, o que falhou e o que não foi coberto, com números.
+## Rules
+- Write **only inside `emu/`**. Do not change `docs/`, `tools/`, `patch/`, `work/` or the toolchain. Do not commit or use git (the repo owner commits).
+- Treat `sec_62.bin`/`sec_62.dis` as read-only. No network.
+- Performance matters (the firmware will run millions of instructions per second at boot): decode with a table/switch, not a linear search; avoid per-instruction allocation.
+- Do not invent semantics: where the ISA is ambiguous, check against `nds32le-elf-run` and note the decision in the README.
+- At the end, state exactly what passed, what failed and what was not covered, with numbers.
