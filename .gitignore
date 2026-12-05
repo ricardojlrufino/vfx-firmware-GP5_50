@@ -1,4 +1,6 @@
 work/.venv/
+work/
+captures/
 __pycache__/
 *.pyc
 work/ghidra-proj/
