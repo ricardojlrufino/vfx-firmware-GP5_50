@@ -9,9 +9,10 @@ Cortex-M4F DSP). The project has two central goals, which feed each other:
 2. **App emulator.** Run the real `sec_62.bin` on our own NDS32 core and see the interface working (LCD, keys,
    encoders, LEDs) in the browser or in a window, without the pedal. It serves to understand the firmware and test the patch without hardware.
 
-> **Nothing here has been flashed or tested on a real pedal.** The VFX patch was validated only in emulation (DSP in Unicorn, app in
-> the Andes toolchain simulator). Flashing requires the owner's authorization and a recovery path
-> (`docs/specs/vfx-gp50.md`, risk R2). The LCD resolution, colors and R/B order were also not compared with the device.
+> **VFX support is incomplete.** The patched image ran on a real pedal and one modulation effect was installed in slot 1 and heard
+> (`docs/specs/vfx-gp50.md` 5.7 and 5.8). Only one slot works, and overwriting an installed effect freezes the pedal. What is missing:
+> **[task list](docs/tasks/vfx-pending.md)**. Flashing requires the owner's authorization and a recovery path (risk R2).
+> The LCD resolution, colors and R/B order were not compared with the device.
 
 ## Structure
 
@@ -96,6 +97,7 @@ Pending: it has never been run on a device.
 
 - **Emulator:** the real app boots and draws the GUI; the EFFECT line shows the name of every block (library at `0x1A0000`; CAB and N→S through the
   DSP lists, simulated from `sec_66`). Missing: BT, audio DSP, UART, USB, expression pedal.
-- **VFX:** images generated and validated only in emulation (`work/release/LEIAME.md`); flashing to the pedal and open decisions in `docs/specs/vfx-gp50.md`.
+- **VFX:** partly proven on the pedal (one effect, one slot, MOD block). Pending work in [`docs/tasks/vfx-pending.md`](docs/tasks/vfx-pending.md);
+  images in `work/release/LEIAME.md`.
 - **License:** the emulator decoder derives from the `nds32le-elf-objdump` tables (binutils, GPL) and is marked `GPL-3.0-or-later`
   (`emu/DECODER-NOTES.md`); it is not "clean room". The Valeton firmware must not be redistributed without permission.
