@@ -14,6 +14,8 @@ Cortex-M4F DSP). The project has two central goals, which feed each other:
 > **[task list](docs/tasks/vfx-pending.md)**. Flashing requires the owner's authorization and a recovery path (risk R2).
 > The LCD resolution, colors and R/B order were not compared with the device.
 
+![Web emulator running the real app](docs/images/gp50-emulator-webui.png)
+
 ## Structure
 
 | Path | Contents |
@@ -70,8 +72,6 @@ The emulator's tests read `NDS32_BIN` too; `ANDES_PREFIX` overrides the whole pr
 Use `/usr/bin/make` if `make`/`rm` are aliases in your shell.
 
 ### Emulator
-
-![Web emulator running the real app](docs/images/gp50-emulator-webui.png)
 
 ```
 /usr/bin/make -C emu                       # builds emu/libnds32.so (-Wall -Wextra -Werror)
