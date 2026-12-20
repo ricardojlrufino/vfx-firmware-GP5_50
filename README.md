@@ -113,7 +113,7 @@ python3 -I tools/build_htfw_gp50.py "Valeton GP-50 V1.1.0.bin" "work/release/GP-
   --only 0x63,0x62 --sec 0x62=work/patched/sec_62_vfx.bin --sec 0x63=work/patched/sec_63_vfx.bin
 ```
 
-The two images reproduce byte for byte (SHA-256 in `work/release/LEIAME.md`, which is generated too). The emulator and the
+The two images reproduce byte for byte (SHA-256 in the local note `work/release/LEIAME.md`, not in git). The emulator and the
 disassembly also read `work/gp50-v1.1.0/` (`sec_62.dis` is produced by `nds32le-elf-objdump`, see `docs/specs/gp50-firmware-map.md`).
 Logs, Ghidra exports and captures from the device are not regenerated: they are kept only on the machine where they were made.
 
