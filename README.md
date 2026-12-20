@@ -40,10 +40,14 @@ Address convention in the app: **CPU address = file offset + `0x10000`**; the `j
 ### Cross toolchains
 Put the tools on `PATH`, or give the folder that contains them:
 
-| For what | Toolchain | Tools | Variable (empty = PATH) |
-|---|---|---|---|
-| App patch, reference simulator, disassembly | **Andes NDS32** `nds32le-elf-mculib-v3s` | `nds32le-elf-{gcc,nm,objcopy,objdump,run}` | `NDS32_BIN` |
-| DSP patch and VFX effects | **GNU Arm Embedded** (`arm-none-eabi-gcc`, 14.2.rel1) | `arm-none-eabi-{gcc,nm,objcopy,objdump,size}` | `ARM_BIN` |
+| For what | Toolchain | Tools | Variable (empty = PATH) | Download (SHA-256) |
+|---|---|---|---|---|
+| App patch, reference simulator, disassembly | **Andes NDS32** `nds32le-elf-mculib-v3s` (gcc 4.9.4) | `nds32le-elf-{gcc,nm,objcopy,objdump,run}` | `NDS32_BIN` | [GitHub release `ast-v3_2_5`](https://github.com/andestech/Andes-Development-Kit/releases/download/ast-v3_2_5-release-linux/nds32le-elf-mculib-v3s.txz) (`ff10eb1f…abc3`) |
+| DSP patch and VFX effects | **GNU Arm Embedded** (`arm-none-eabi-gcc`, 14.2.rel1) | `arm-none-eabi-{gcc,nm,objcopy,objdump,size}` | `ARM_BIN` | [developer.arm.com, 14.2.rel1 x86_64](https://developer.arm.com/-/media/Files/downloads/gnu/14.2.rel1/binrel/arm-gnu-toolchain-14.2.rel1-x86_64-arm-none-eabi.tar.xz) (`62a63b98…8823`) |
+
+The Andes compiler is a 32-bit Linux program: on a 64-bit system it needs the 32-bit C library (`libc6-i386` on Debian and
+Ubuntu). Extract each archive to a folder of your choice and point the variable at its `bin/` folder. The archives were
+checked against the SHA-256 above with `sha256sum`.
 
 ```
 export NDS32_BIN=/opt/andes/nds32le-elf-mculib-v3s/bin   # optional
@@ -96,6 +100,14 @@ python3 -I tools/gp50_read_slots.py              # reads the lists and saves wor
 ```
 Pending: it has never been run on a device.
 
+## Creating effects with the ToneFX SDK
+
+VFX effects can be written, built, tested and previewed with the
+[ToneFX VFX Effects SDK](https://github.com/ricardojlrufino/tonefx-vfx-effects-sdk). Its
+[VFX specification](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec) is the contract the GP-50 side follows.
+The SDK does not have a GP-50 target yet (listed as *planned*); the effect in `effects/gp50_trem/` was made by hand with
+`tools/make_effect_gp50.py` and is installed with `tools/gp50_vfx.py`, which needs the spec's `tools/` (`VFX_SPEC_TOOLS`).
+
 ## Generated files (`work/`, not in git)
 
 `work/` is generated from Valeton's original image, which is not in this repository. It is ignored by git. To regenerate it,
@@ -137,8 +149,9 @@ This project builds on work by others. Modules copied from other projects keep t
 - **[VFX Guitar Plugin Spec](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec)** (MIT, © the VFX Guitar Plugin Spec
   contributors): the VFX file format and the USB command contract. It is a reference: not copied and not a submodule. To
   run `gp50_vfx.py` or the VFX tests, clone it and set `VFX_SPEC_TOOLS` to its `tools/` folder.
-- **frost-gp5** (MIT, © Frost contributors): an alternative GP-5 firmware built on OpenGP5. It was used as a hardware
+- **frost-gp5** (MIT, © Frost contributors, https://github.com/freelender/frost-gp5): an alternative GP-5 firmware built on OpenGP5. It was used as a hardware
   reference (flash map, update protocol, DSP/app split) for this work; the GP-50 tools here are not copies of its code.
+- **[ToneFX VFX Effects SDK](https://github.com/ricardojlrufino/tonefx-vfx-effects-sdk)** (by the same author as the VFX spec): the tool to write and test VFX effects; see *Creating effects with the ToneFX SDK*.
 - **Ghidra** (Apache 2.0, National Security Agency): the scripts in `tools/ghidra/` run in it, with its NDS32 processor
   module for the analysis.
 - **LZO** (LZO1X format, `liblzo2`, GPL): the HTFW images use LZO1X compression; `tools/lzo1x_decode.py` is a checking decoder.
@@ -147,5 +160,5 @@ This project builds on work by others. Modules copied from other projects keep t
   build scripts only call them (see *Cross toolchains*).
 - **Python packages, not included:** `mido`, `python-rtmidi` (MIDI), `unicorn`, `numpy` (DSP tests).
 
-Valeton, GP-5, GP-50 and GP-150 are trademarks of their owner. This project is unofficial and has no relation with Valeton
+Valeton, GP-5 and GP-50 are trademarks of their owner. This project is unofficial and has no relation with Valeton
 or the chip vendor. The original firmware is not in this repository.

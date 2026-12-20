@@ -1,6 +1,5 @@
 # GP-50 V1.1.0 firmware map (Phase 2, partial)
 
-> **Note on paths:** the sibling folders named in this document (`../frost-work`, `../OpenGP5`, `../GP-150_V1.1.1`, and the `Gindra` install) belonged to the author's workspace when it was written. Nothing in the repository needs them now; see README *Required tools*, *Generated files* and *Credits*.
 
 Date: 2026-12-03. Source: analysis of the `.bin` on the computer only (`work/gp50-v1.1.0/`, sections decompressed with `tools/lzo1x_decode.py`). **Nothing here was verified on the device or in an emulator.** Addresses apply only to this firmware (SHA-256 `0e14f2b0…`).
 
@@ -10,7 +9,7 @@ Evidence used: `analysis` = reading the binary.
 
 - The app is linked at `0x10000`: **CPU address = `0x10000` + offset in `sec_62.bin`**. Evidence: `0xB0BEBDC9` at offset `0xC0` (the signature the GP-5 loader requires) and 542 of 858 strings have a 32-bit pointer that matches this base (with base 0, only 4). Evidence: analysis.
 - This solves the problem left open on the GP-150 (absolute base). Here the absolute pointers exist and work.
-- Disassembly: `nds32le-elf-objdump -D -b binary -m nds32 sec_62.bin` (Andes toolchain in `frost-work/toolchains`). Output in `work/gp50-v1.1.0/sec_62.dis` (455,950 lines). objdump disassembles from offset 0 without `--adjust-vma`, so subtract `0x10000` to get the CPU address.
+- Disassembly: `nds32le-elf-objdump -D -b binary -m nds32 sec_62.bin` (Andes toolchain, see README *Required tools*). Output in `work/gp50-v1.1.0/sec_62.dis` (455,950 lines). objdump disassembles from offset 0 without `--adjust-vma`, so subtract `0x10000` to get the CPU address.
 - RAM: the OpenGP5 linker uses `0x20004000` onward; the original app has globals in RAM, addresses not yet mapped.
 
 ## 2. Structure of the original app

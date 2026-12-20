@@ -168,7 +168,7 @@ def cmd_status(a):
 
 
 def fast_timing():
-    """Waits taken from the Valeton Suite's own flash (captures/FlashFirmware_Original_V1.1.0.pcapng): it starts the next
+    """Waits taken from the Valeton Suite's own flash (a capture of the Suite's flash, not in the repository): it starts the next
     section ~0.1 s after the previous one ends and sends the first data frame right after BEGIN's ack (the ack itself
     comes after the erase). gp5tool's 10 s + 1.5 s per section are not needed. Ack timeouts are unchanged."""
     gp5tool.Timing.settle = 0.3

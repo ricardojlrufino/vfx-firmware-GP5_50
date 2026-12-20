@@ -1,13 +1,12 @@
 # Task: NDS32 interpreter for the GP-50 emulator
 
-> **Note on paths:** the sibling folders named in this document (`../frost-work`, `../OpenGP5`, `../GP-150_V1.1.1`, and the `Gindra` install) belonged to the author's workspace when it was written. Nothing in the repository needs them now; see README *Required tools*, *Generated files* and *Credits*.
 
 Context: we want to run the Valeton GP-50 app (Andes NDS32 CPU, V3S, little-endian) in an emulator on the PC, to see the display (160x128, LVGL) and drive the buttons. Read `docs/specs/gp50-gui-emulator.md` (findings) and `docs/specs/gp50-firmware-map.md` section 1 (address map). This task is only the **CPU core**; full boot and peripherals come later.
 
 ## Inputs
 - App code: `work/gp50-v1.1.0/sec_62.bin`. CPU address = `0x10000` + file offset (linked at `0x10000`). Signature `0xB0BEBDC9` at offset `0xC0`.
 - Reference disassembly (Andes objdump, **without** adding `0x10000`): `work/gp50-v1.1.0/sec_62.dis` (455,950 lines).
-- Toolchain: `../frost-work/toolchains/andes/v3s/nds32le-elf-mculib-v3s/bin/nds32le-elf-{gcc,as,ld,objdump,run}`. `nds32le-elf-run` is the reference simulator (use it for validation).
+- Toolchain: Andes NDS32 `nds32le-elf-mculib-v3s` (download: https://github.com/andestech/Andes-Development-Kit/releases/download/ast-v3_2_5-release-linux/nds32le-elf-mculib-v3s.txz, SHA-256 `ff10eb1fa9dce66f8aeca5267df01ce0353748f2f2364a550eceb10c7953abc3`); tools `nds32le-elf-{gcc,as,ld,objdump,run}` on PATH or in `NDS32_BIN`. `nds32le-elf-run` is the reference simulator (use it for validation).
 - The firmware uses mixed 16- and 32-bit instructions (bit 31 of the first halfword = 0 → 32 bits? confirm in the ISA), `push25`/`pop25`, `jr5`/`ret5`, `lmw`/`smw`, `maddr32`, `abs`, `add_slli`/`or_slli`, `bnec`/`beqc`, gp-relative (`lwi.gp`, `addi.gp`), **double-precision floating point** (`fmfdr`, `fmtdr`, `fcpysd`; registers `fd0…`), possibly `ex9.it` and system instructions (`mfsr`/`mtsr`, `iret`, `syscall`). Build the real list from the `.dis`.
 
 ## Deliverable (everything in `emu/`, nothing outside)

@@ -1,6 +1,5 @@
 # VFX on the Valeton GP-50 V1.1.0: need, mapping and way of working
 
-> **Note on paths:** the sibling folders named in this document (`../frost-work`, `../OpenGP5`, `../GP-150_V1.1.1`, and the `Gindra` install) belonged to the author's workspace when it was written. Nothing in the repository needs them now; see README *Required tools*, *Generated files* and *Credits*.
 
 Status: **initial draft** (2026-12-03). Nothing was written to the pedal. Everything marked "verified" was done only by analyzing the `.bin` on the computer.
 
@@ -9,7 +8,7 @@ Status: **initial draft** (2026-12-03). Nothing was written to the pedal. Everyt
 Add **VFX** support (programmable effects installed without reflashing the firmware) to the GP-50 firmware:
 
 - Input: `GP50/Valeton GP-50 V1.1.0.bin` (1,425,393 bytes, SHA-256 `0e14f2b0293be233db3da8dc3573bf9135dddc575992055570842433dadae836`).
-- Output: a modified firmware, equivalent to the one that already exists for GP-150/GP-180 (`GP-150_V1.1.1_vfx_v0.1.0-alpha1.bin`), plus a `gp50` *target* for `vfx-guitar-plugin-spec`.
+- Output: a modified firmware, equivalent to the VFX firmware of other pedals (see the VFX spec), plus a `gp50` *target* for `vfx-guitar-plugin-spec`.
 - Definition of done (per `spec/10-firmware.md` and `spec/07-conformance.md`):
   1. the firmware loads `.vfx` v5 containers from storage slots at boot;
   2. SysEx commands `0x1000`–`0x1003` work with `tools/upload.py`;
@@ -22,20 +21,20 @@ Out of initial scope: file signing, graphical editor, effects in blocks the GP-5
 
 | Item | Where | Use |
 |---|---|---|
-| VFX spec | `../../GP-150_V1.1.1/vfx-guitar-plugin-spec/` (`AGENT.md`, `LESSONS.md`, `spec/01..10`) | contract; **read `LESSONS.md` before anything else** |
-| Reference implementation in closed firmware | `../../GP-150_V1.1.1/{hostfx,vfx-firmware,gp150-htfw}` | how the patch was made on the GP-150/GP-180 |
-| GP-5 tools (`htfw.py`, `gp5tool.py`, `gp5_link.py`) | `../OpenGP5/tools/` | HTFW container, flash protocol, SWD/J7 |
-| Alternative GP-5 firmware, built from source, with toolchains, emulation and probes (section 2.1) | `../frost-gp5/` | main tooling of the project |
-| OpenGP5 platform | `../OpenGP5/` | hardware headers (NDS32, DSP M4F), flash map, `htfw.py`, `gp5tool.py` |
-| Original GP-5 firmwares | `../GP-5 Firmware V1.0.3.bin`, `V1.0.6.bin` | direct comparison with the GP-50 |
-| GP-5 recovery logs | `../Recovery/`, `../j7-hardware-report-v2.md` | known risks of the DSP updater |
-| GP-50 pedal | the remote machine (an SSH alias, not recorded here), `~/work/` | device testing (see section 6) |
+| VFX spec | [VFX Guitar Plugin Spec](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec) (`AGENT.md`, `LESSONS.md`, `spec/01..10`) | contract; **read `LESSONS.md` before anything else** |
+| ToneFX VFX Effects SDK | [tonefx-vfx-effects-sdk](https://github.com/ricardojlrufino/tonefx-vfx-effects-sdk) | writes, builds, tests and previews effects in C; its GP-50 target is still *planned* |
+| GP-5 tools (`htfw.py`, `gp5tool.py`, `gp5_link.py`) | OpenGP5 `tools/` (https://github.com/OpenGP5/OpenGP5, commit `936bf9f`) | HTFW container, flash protocol, SWD/J7 |
+| Alternative GP-5 firmware, built from source, with toolchains, emulation and probes (section 2.1) | [frost-gp5](https://github.com/freelender/frost-gp5) | main tooling of the project |
+| OpenGP5 platform | OpenGP5 (https://github.com/OpenGP5/OpenGP5) | hardware headers (NDS32, DSP M4F), flash map, `htfw.py`, `gp5tool.py` |
+| Original GP-5 firmwares (V1.0.3, V1.0.6) | private, not in the repository | direct comparison with the GP-50 |
+| GP-5 recovery logs and J7 hardware report | private, not in the repository | known risks of the DSP updater |
+| GP-50 pedal | the pedal's host machine (an SSH alias, not recorded here) | device testing (see section 6) |
 
-Remote machine state (queried read-only on 2026-12-03): Ubuntu Server, `lsusb` shows `84ef:018a Valeton GP-50`, `aseqdump -l` shows port `24:0 GP-50 MIDI 1`. There is only `python3`; there is **no** `zig`, `openocd` or ARM toolchain. In `~/work/` there is only `frost-gp5`.
+Remote machine state (queried read-only on 2026-12-03): Ubuntu Server, `lsusb` shows `84ef:018a Valeton GP-50`, `aseqdump -l` shows port `24:0 GP-50 MIDI 1`. There is only `python3`; there is **no** `zig`, `openocd` or ARM toolchain.
 
 ## 2.1 Tooling that `frost-gp5` already offers
 
-`../frost-gp5/` (and the copy at `~/work/frost-gp5` on the remote machine) is an **alternative GP-5 firmware built from source**, on top of the OpenGP5 platform pinned in `dependencies.lock.json`. It does not patch the original binary: it assembles a tree (`tools/prepare_gp5.py --stage`), builds the DSP and the controller and packages an HTFW (`tools/build_gp5.sh`). This changes the plan, because almost everything Phase 3 and Phase 4 asked for already exists.
+[frost-gp5](https://github.com/freelender/frost-gp5) is an **alternative GP-5 firmware built from source**, on top of the OpenGP5 platform pinned in `dependencies.lock.json`. It does not patch the original binary: it assembles a tree (`tools/prepare_gp5.py --stage`), builds the DSP and the controller and packages an HTFW (`tools/build_gp5.sh`). This changes the plan, because almost everything Phase 3 and Phase 4 asked for already exists.
 
 | VFX need | What frost-gp5 already has |
 |---|---|
@@ -97,7 +96,7 @@ Everything that needs disassembly or a device: effect list addresses, boot point
 
 ## 4. Differences from what already works (GP-150) and risks
 
-| Topic | GP-150/GP-180 | GP-5 | GP-50 (hypothesis to prove) |
+| Topic | other pedal with VFX | GP-5 | GP-50 (hypothesis to prove) |
 |---|---|---|---|
 | Control CPU | ARM Thumb-2 + VFP | NDS32 (BP1048) + separate Cortex-M4F DSP | same as GP-5 |
 | Where the effect runs | single CPU | DSP and control CPU with *audio link* | decide (see 5.2) |
@@ -108,7 +107,7 @@ Everything that needs disassembly or a device: effect list addresses, boot point
 Main risks (all treated as blocking until mitigated):
 
 - **R1 — Recompression:** **solved (2026-12-04):** liblzo2's `lzo1x_1_compress` recompresses the original payload **byte-for-byte identical** to the Valeton file (`tools/build_htfw_gp50.py --selftest`). Original risk text: the bootloader may expect an LZO stream with specific properties (window size, block end). Mitigation: first a *round-trip* (decompress, recompress without changing anything, compare size and loader behavior in the Suite/`gp5tool`); alternative: header with flag 0 (no compression) if the loader accepts it, which the GP-5 does.
-- **R2 — DSP updater locks up:** known failure in at least one GP-5 unit (erase of section `0x63` with no response; see `../j7-hardware-report-v2.md` and `OpenGP5/docs/platform/dsp-updater-fault.md`). **Only flash with a proven recovery plan (J7/SWD).** Prefer flashing only section `0x62` when the patch does not touch the DSP.
+- **R2 — DSP updater locks up:** known failure in at least one GP-5 unit (erase of section `0x63` with no response; see the private J7 hardware report (not in the repository) and OpenGP5's `docs/platform/dsp-updater-fault.md`). **Only flash with a proven recovery plan (J7/SWD).** Prefer flashing only section `0x62` when the patch does not touch the DSP.
 - **R3 — Factory loader `0x0–0xFFFF` is not reflashable over USB**, which helps: update mode survives a bad app.
 - **R4 — GP-150/GP-5 addresses do not apply here.** Re-verify original bytes before any patch (`AGENT.md`, rule 3).
 - **R5 — User storage:** on the GP-5 the `0x13F000–0x189FFF` area belongs to the installed firmware and `0x171000+` holds user presets. Choose VFX slots without erasing presets (lesson "Changing a storage geometry may erase the user's data").
@@ -177,7 +176,7 @@ Record in `LESSONS.md` (template in `AGENT.md` section 6) every wrong hypothesis
 
 ## 5.1 Environment state (2026-12-03)
 
-- `../frost-work/` created outside the repositories: OpenGP5 platform at pinned commit `ce8417c` and Arm GNU 14.2 and Andes NDS32 v3s toolchains, both with verified SHA-256 (log in `../frost-work/setup.log`).
+- Toolchains downloaded with verified SHA-256 (README *Required tools*); OpenGP5 platform pinned at commit `ce8417c`.
 - Verified: `nds32le-elf-objdump -D -b binary -m nds32` disassembles the decompressed GP-50 section `0x62` with coherent NDS32 instructions (`ret5 $lp`, `movi`, `addi10.sp`). This confirms the app is NDS32.
 - The extracted sections are for now in the session scratchpad; they need to go to `work/gp50-v1.1.0/` (to be generated with `tools/lzo1x_decode.py`).
 - Not yet run: the frost-gp5 test baseline (`unittest`, `cmake`).
@@ -215,8 +214,8 @@ First pass complete; details in [`gp50-firmware-map.md`](gp50-firmware-map.md). 
 
 ## 5.1d Ghidra (2026-12-03)
 
-- Installed at `/media/ricardo/Dados/Linux/hack-tools/Gindra/ghidra_12.2_PUBLIC/` (folder name as the user wrote it). Ghidra 12.2 **already ships** the NDS32 module (`NDS32:LE:32:default`, with 16-bit instructions); the community plugin `kagaimiq/ghidra-nds32` is incomplete and was discarded.
-- Ghidra 12.2 requires **JDK 25**. A Temurin 25.0.5.1 (SHA-256 verified) was installed at `.../Gindra/jdk-25/`, configured in `support/launch.properties` (`JAVA_HOME_OVERRIDE`). The system Java was not changed.
+- Install Ghidra 12.2 from https://github.com/NationalSecurityAgency/ghidra/releases. Ghidra 12.2 **already ships** the NDS32 module (`NDS32:LE:32:default`, with 16-bit instructions); the community plugin `kagaimiq/ghidra-nds32` is incomplete and was discarded.
+- Ghidra 12.2 requires **JDK 25**. It was installed separately and set in Ghidra's `support/launch.properties` (`JAVA_HOME_OVERRIDE`); the system Java was not changed.
 - Project: `work/ghidra-proj`, program `sec_62.bin`, loaded with `BinaryLoader`, base `0x10000`, NDS32 LE language. Automatic analysis: 6,130 functions, 251,250 instructions, 8,755 symbols; reset vector at `0x10000` = `j 0x11d24`. There are decompilation warnings ("improperly aligned", "unable to resolve constructor") at some addresses, indicating data disassembled as code or instructions not yet supported by the module; treat each decompilation with caution.
 - Analysis scripts in `tools/ghidra/` (run with `analyzeHeadless … -process sec_62.bin -noanalysis -scriptPath tools/ghidra -postScript X.java`).
 
@@ -289,7 +288,7 @@ Recommended approach before deciding: **start with the proof of shared hardware*
 
 ## 6. Way of working
 
-- **Two machines.** Analysis, build and emulation run on this computer (`GP-5-50/GP50`, with `../frost-gp5`). The pedal is on the remote machine (x86_64, Linux, already with `frost-gp5` at `~/work/`); use the SSH alias of the remote machine only for device operations. Frost's compilers (Arm GNU, Andes) are not installed there yet: **build here, copy the artifact, run there**, or install with `setup_toolchains.sh` if preferred.
+- **Two machines.** Analysis, build and emulation run on this computer (this repository and a clone of frost-gp5). The pedal is on the remote machine (x86_64, Linux); use the SSH alias of the remote machine only for device operations. Frost's compilers (Arm GNU, Andes) are not installed there yet: **build here, copy the artifact, run there**, or install with `setup_toolchains.sh` if preferred.
 - **`AGENT.md` section 1 rules apply in full:** no flashing without explicit authorization and without first stating what will be overwritten; original and recovery mode before the first write; check original bytes before patching; reports separating verified/unverified.
 - **Read first.** On the remote machine, only read commands (`lsusb`, `aseqdump -l`, queries `0x1003`/`0x1001`) until Phase 5.
 - **Untrusted files:** each extracted image goes into its own empty folder (`work/gp50-v1.1.0/`), scripts stay outside it, and Python that reads that data runs with `-I`.
@@ -312,10 +311,10 @@ GP50/
 
 1. ~~Confirm the track~~ Track A decided.
 2. Phase 0b: with authorization, run `gp5tool.py status` and a read probe on the remote GP-50, to find out whether the GP-5 protocol applies.
-3. frost-gp5 environment in `../frost-work/` (pinned OpenGP5 platform and Arm/Andes toolchains, log in `../frost-work/setup.log`); then run the baseline. Prepare the frost-gp5 environment here (`fetch_platform.py`, `fetch_pinned_toolchains.py`, `setup_toolchains.sh`) and run `unittest` to get the baseline.
+3. frost-gp5 environment (pinned OpenGP5 platform and the Arm/Andes toolchains, downloaded as in README *Required tools*); then run the baseline. Prepare the frost-gp5 environment here (`fetch_platform.py`, `fetch_pinned_toolchains.py`, `setup_toolchains.sh`) and run `unittest` to get the baseline.
 4. Phase 1: GP-50 image tool on top of `htfw.py`, with a *round-trip* test.
 
-## Suite flash protocol (capture `captures/FlashFirmware_Original_V1.1.0.pcapng`, 2026-12-04)
+## Suite flash protocol (capture of the Suite's flash, made on the author's machine, not in the repository, 2026-12-04)
 
 - Sequence: `12 30` (state) → `11 69 "V110"\0` repeated until the loader replies `14 08 00` → `11 60` → for each section in the order `0x63, 0x67, 0x66, 0x62, 0x65`: `11 61` (start), 19-byte packets (`[11 type]` + uncompressed section), `11 6E type 00` → `11 6E 6E 00`. The streams match `sec_6x.bin` byte for byte.
 - Rhythm (stop-and-wait, one ack per packet): 120,872 packets in ~370 s. App (`0x62`, `0x65`) ~2 ms/packet; DSP (`0x63`, `0x67`, `0x66`) ~5.5 ms/packet. The Suite starts the next section ~0.1 s after the previous one and sends the first data right after the `11 61` ack.
