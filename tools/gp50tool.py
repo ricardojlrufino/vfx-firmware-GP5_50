@@ -6,7 +6,7 @@
     gp50tool.py flash   <image.bin> [--sections dsp,app] [--allow-loader-jump] [--yes] [--log FILE]
     gp50tool.py vfx-info                                    VFX command 0x1003 (read-only): only a patched app answers
 
-An adaptation of gp5tool.py (../OpenGP5/tools), not a copy: the update protocol, the waits, the retries and the
+An adaptation of OpenGP5's gp5tool.py (vendored in tools/vendor/), not a copy: the update protocol, the waits, the retries and the
 loader handling are gp5tool's own `flash()`, unchanged; the ports are gp5tool's `MidiPorts` (mido). What changes:
   - images: GP-50 HTFW with an LZO payload (tools/build_htfw_gp50.py), product "GP-50"; only images whose SHA-256 is
     listed in KNOWN are accepted (--any-image to lift that); sections checked with gp5tool's check_app/check_dsp and
@@ -26,7 +26,7 @@ import argparse, hashlib, os, struct, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-for p in (HERE, HERE / "vendor", HERE.parents[1] / "OpenGP5" / "tools"):   # side by side (bundle), vendored, or in the tree
+for p in (HERE, HERE / "vendor"):   # side by side (bundle) or vendored in tools/vendor/
     if (p / "gp5tool.py").is_file():
         sys.path.insert(0, str(p)); break
 sys.path.insert(0, str(HERE))

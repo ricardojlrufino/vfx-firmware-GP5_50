@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Tests of gp50tool.py against OpenGP5's fake pedal (test_gp5tool.FakePedal: the GP-5 loader protocol as observed on a
-GP-5) and the real GP-50 images. No device. Run: python3 -I tools/test_gp50tool.py"""
+"""Tests of gp50tool.py against the fake pedal of test_gp5tool (vendor/: the GP-5 loader protocol as observed on a GP-5) and the
+GP-50 image in work/release. No device, nothing outside this repository. Run: python3 -I tools/test_gp50tool.py"""
 import io, os, struct, sys, tempfile, unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-OPENGP5 = HERE.parents[1] / "OpenGP5" / "tools"
-SPEC = HERE.parents[2] / "GP-150_V1.1.1" / "vfx-guitar-plugin-spec" / "tools"
-sys.path[:0] = [str(HERE), str(OPENGP5), str(SPEC)]
+VENDOR = HERE / "vendor"
+sys.path[:0] = [str(HERE), str(VENDOR)]
 import gp50tool, gp5tool, build_htfw_gp50                     # noqa: E402
 import test_gp5tool as T                                      # noqa: E402
 import transport                                              # noqa: E402
@@ -33,7 +32,9 @@ class GP5AndGP50(GP50Pedal):
 
 
 FULL = ROOT / "work/release/GP-50 V1.1.0 VFX.bin"
-ORIG = ROOT / "Valeton GP-50 V1.1.0.bin"
+# Valeton's original image: not in the repository (the vendor's firmware). Set GP50_ORIG_BIN to run the test.
+ORIG = Path(os.environ.get("GP50_ORIG_BIN") or ROOT / "Valeton GP-50 V1.1.0.bin")
+NEED_ORIG = unittest.skipUnless(ORIG.is_file(), "needs Valeton's original image (GP50_ORIG_BIN); not in the repository")
 
 
 def run(argv, pedal):
@@ -107,6 +108,7 @@ class Flash(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertEqual(pedal.sent_cmds, [])                     # nothing sent to the GP-5
 
+    @NEED_ORIG
     def test_original_restores_everything(self):
         pedal = GP50Pedal(mode=gp5tool.MODE_LOADER, after=gp5tool.MODE_STOCK)
         rc, out = run(["flash", str(ORIG), "--yes", "--sections", "all", "--log", self.log()], pedal)

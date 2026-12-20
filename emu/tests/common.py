@@ -8,7 +8,8 @@ HERE = Path(__file__).resolve().parent
 EMU = HERE.parent
 ROOT = EMU.parent
 BUILD = HERE / 'build'
-PREFIX = Path(os.environ.get('ANDES_PREFIX', str(ROOT.parent / 'frost-work/toolchains/andes/v3s/nds32le-elf-mculib-v3s/bin/nds32le-elf-')))
+_NDS32_BIN = os.environ.get('NDS32_BIN', '')   # folder of the Andes toolchain; empty = PATH
+PREFIX = os.environ.get('ANDES_PREFIX', (_NDS32_BIN + '/' if _NDS32_BIN else '') + 'nds32le-elf-')
 
 def tool(name):
     return str(PREFIX) + name

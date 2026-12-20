@@ -8,8 +8,7 @@ was recovered locally and translated into C rules.
 
 ## Source artifact and extraction
 
-Artifact, relative to the GP50 workspace:
-`../frost-work/toolchains/andes/v3s/nds32le-elf-mculib-v3s/bin/nds32le-elf-objdump`
+Artifact: the Andes `nds32le-elf-objdump` of the `NDS32_BIN` folder (or on PATH). The toolchain is not in the repository.
 
 SHA-256: `96705da9030e8e0f955119ef68c08948146af4e9a170c8aa5317b55d844dc0be`.
 It is a stripped ELF32 i386 little-endian executable. Its load-address-to-file-offset

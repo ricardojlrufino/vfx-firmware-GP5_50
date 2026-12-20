@@ -8,13 +8,13 @@ Checks the original bytes at both hooks and the original size before patching (m
   0x949C  00 00 00 00 (group 3)     -> vfx_cmd | 1
   0xFD38  end of the section        -> patch code (must end before 0x14000)
 """
-import struct, subprocess, sys
+import os, struct, subprocess, sys
 from pathlib import Path
 
 BASE, END, LIB = 0x4000, 0xFD38, 0x14000
 HOOK_BL, HOOK_CMD = 0x65D6, 0x949C
 ORIG_BL, ORIG_CMD = bytes.fromhex('fef74dfe'), bytes(4)
-TOOLS = Path(__file__).resolve().parents[2] / 'frost-work/toolchains/arm/bin'
+TOOLS = Path(os.environ.get('ARM_BIN', ''))   # folder of the Arm GNU toolchain; empty = PATH
 
 
 def thumb_bl(src, dst):

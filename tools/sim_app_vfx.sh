@@ -3,7 +3,7 @@
 # Needs work/patched/sec_62_vfx.bin and patch/app/vfx_app.elf (patch/app/build.sh). Writes only under work/sim_app.
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-B=$ROOT/../frost-work/toolchains/andes/v3s/nds32le-elf-mculib-v3s/bin/nds32le-elf
+B="${NDS32_BIN:+$NDS32_BIN/}nds32le-elf"   # NDS32_BIN = folder of the Andes toolchain; empty = PATH
 W=$ROOT/work/sim_app; mkdir -p "$W"
 # divert firmware functions to the stubs at 0x600000 + 0x20*n (order = patch/app/test/stubs.S):
 # malloc, link send, link wait, initial preset, free, task delay, USB send

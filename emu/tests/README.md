@@ -2,7 +2,7 @@ Run `make -C emu test`. `run_tests.py` is the entry point. No network or git is
 used. Every test artifact is written under `emu/tests/build/`; the parent's API
 check also writes its existing `emu/api-report.json`.
 
-`ANDES_PREFIX` overrides the complete tool prefix ending in `nds32le-elf-`.
+`ANDES_PREFIX` overrides the complete tool prefix ending in `nds32le-elf-`; without it the tools are taken from `NDS32_BIN` (a folder) or from PATH.
 Reference-only validation: `python3 emu/tests/run_tests.py --reference-only`.
 `--skip-decode` skips the large firmware listing comparison. `--timeout N`
 limits each compiler/simulator/API subprocess in wall-clock seconds. Children

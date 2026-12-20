@@ -33,22 +33,24 @@ Address convention in the app: **CPU address = file offset + `0x10000`**; the `j
 
 ### Common
 - Linux x86-64, Python 3.9 or newer, `git`, `gcc` and `make`.
-- Folder structure **next to** this directory (the scripts use relative paths):
+- Nothing outside this repository is needed to build, flash or test. The tools in `tools/vendor/` are copies of the
+  OpenGP5 and VFX-spec modules (see `tools/vendor/README.md`).
 
-  ```
-  GP-5-50/
-    GP50/            <- this project
-    frost-work/      <- toolchains (below)
-    OpenGP5/         <- GP-5/GP-50 tools (htfw.py, gp5tool.py, gp5_link.py) and platform docs
-  ```
+### Cross toolchains
+Put the tools on `PATH`, or give the folder that contains them:
 
-### Cross toolchains (in `../frost-work/toolchains/`)
-| For what | Toolchain | Expected path |
-|---|---|---|
-| App patch, reference simulator, disassembly | **Andes NDS32** `nds32le-elf-mculib-v3s` (`-gcc`, `-ld`, `-objdump`, `-run`) | `../frost-work/toolchains/andes/v3s/nds32le-elf-mculib-v3s/bin/` |
-| DSP patch and VFX effects | **GNU Arm Embedded** (`arm-none-eabi-gcc`, 14.2.rel1) | `../frost-work/toolchains/arm/bin/` |
+| For what | Toolchain | Tools | Variable (empty = PATH) |
+|---|---|---|---|
+| App patch, reference simulator, disassembly | **Andes NDS32** `nds32le-elf-mculib-v3s` | `nds32le-elf-{gcc,nm,objcopy,objdump,run}` | `NDS32_BIN` |
+| DSP patch and VFX effects | **GNU Arm Embedded** (`arm-none-eabi-gcc`, 14.2.rel1) | `arm-none-eabi-{gcc,nm,objcopy,objdump,size}` | `ARM_BIN` |
 
-The emulator accepts another Andes toolchain through the `ANDES_PREFIX` variable (used only in the tests).
+```
+export NDS32_BIN=/opt/andes/nds32le-elf-mculib-v3s/bin   # optional
+export ARM_BIN=/opt/arm-gnu-14.2/bin                      # optional
+sh patch/app/build.sh && sh patch/dsp/build.sh && sh effects/gp50_trem/build.sh
+```
+
+The emulator's tests read `NDS32_BIN` too; `ANDES_PREFIX` overrides the whole prefix (used only in the tests).
 
 ### Python
 - **Emulator:** only the standard library. The Tk viewer needs `tkinter` (`apt install python3-tk`); the web UI does not.
@@ -101,3 +103,27 @@ Pending: it has never been run on a device.
   images in `work/release/LEIAME.md`.
 - **License:** the emulator decoder derives from the `nds32le-elf-objdump` tables (binutils, GPL) and is marked `GPL-3.0-or-later`
   (`emu/DECODER-NOTES.md`); it is not "clean room". The Valeton firmware must not be redistributed without permission.
+
+## Credits and licenses
+
+This project builds on work by others. Modules copied from other projects keep their license and are listed in
+[`tools/vendor/README.md`](tools/vendor/README.md), with the license texts beside them.
+
+- **[OpenGP5](https://github.com/OpenGP5/OpenGP5)** (MIT, © the OpenGP5 contributors): open firmware platform for the GP-5.
+  `tools/vendor/gp5tool.py`, `gp5_proto.py`, `htfw.py` and `test_gp5tool.py` (commit `936bf9f`) are its tools; `gp50tool.py`
+  adapts its update protocol. License: [`tools/vendor/LICENSE-OpenGP5`](tools/vendor/LICENSE-OpenGP5).
+- **VFX Guitar Plugin Spec** (MIT, © the VFX Guitar Plugin Spec contributors): the VFX file format and the USB command
+  contract. `tools/vendor/upload.py`, `transport.py` and `vfxfile.py` come from its `tools/`; `gp50_vfx.py` uses them.
+  License: [`tools/vendor/LICENSE-vfx-guitar-plugin-spec`](tools/vendor/LICENSE-vfx-guitar-plugin-spec).
+- **frost-gp5** (MIT, © Frost contributors): an alternative GP-5 firmware built on OpenGP5. It was used as a hardware
+  reference (flash map, update protocol, DSP/app split) for this work; the GP-50 tools here are not copies of its code.
+- **Ghidra** (Apache 2.0, National Security Agency): the scripts in `tools/ghidra/` run in it, with its NDS32 processor
+  module for the analysis.
+- **LZO** (LZO1X format, `liblzo2`, GPL): the HTFW images use LZO1X compression; `tools/lzo1x_decode.py` is a checking decoder.
+- **binutils** (GPL): the NDS32 decoder tables in `emu/` derive from the `nds32le-elf-objdump` tables (see `emu/DECODER-NOTES.md`).
+- **Toolchains, not included:** Arm GNU Toolchain (`arm-none-eabi`) and the Andes NDS32 toolchain (`nds32le-elf`); the
+  build scripts only call them (see *Cross toolchains*).
+- **Python packages, not included:** `mido`, `python-rtmidi` (MIDI), `unicorn`, `numpy` (DSP tests).
+
+Valeton, GP-5, GP-50 and GP-150 are trademarks of their owner. This project is unofficial and has no relation with Valeton
+or the chip vendor. The original firmware is not in this repository.

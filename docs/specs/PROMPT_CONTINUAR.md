@@ -1,6 +1,6 @@
 # Continue: flash the VFX to the Valeton GP-50 (Track A, Phase 5)
 
-Working folder: `/media/ricardo/Work/Testes/Matribox1_WebController/Fw_RevEng/GP-5-50/GP50`. First read `docs/specs/vfx-gp50.md` (plan; R1 resolved, R2 open) and, in `docs/specs/gp50-firmware-map.md`, sections 4.8, 4.9, 5.5–5.7 and item 7. Then read `work/release/LEIAME.md` (images, hashes, what each write overwrites). VFX spec: `/media/ricardo/Work/Testes/Matribox1_WebController/Fw_RevEng/GP-150_V1.1.1/vfx-guitar-plugin-spec/` (`AGENT.md`, `LESSONS.md`).
+Working folder: this repository (the GP50 root). First read `docs/specs/vfx-gp50.md` (plan; R1 resolved, R2 open) and, in `docs/specs/gp50-firmware-map.md`, sections 4.8, 4.9, 5.5–5.7 and item 7. Then read `work/release/LEIAME.md` (images, hashes, what each write overwrites). VFX spec: `/media/ricardo/Work/Testes/Matribox1_WebController/Fw_RevEng/GP-150_V1.1.1/vfx-guitar-plugin-spec/` (`AGENT.md`, `LESSONS.md`).
 
 ## Rules (from the owner, always apply)
 - **No writing to the pedal without the owner's explicit authorization, given in this session, and without first saying what will be overwritten.** The 2026-12-04 authorization was suspended by the owner himself ("wait before flashing"): **ask again before flashing.**

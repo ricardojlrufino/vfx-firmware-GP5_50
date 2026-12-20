@@ -4,14 +4,15 @@ and into a .vfx JSON file (spec/05). Writes files only; nothing is sent to a ped
 
 Usage: python3 -I make_effect_gp50.py trem.elf out_dir [--id 0x7F010001]
 """
-import argparse, base64, json, struct, subprocess, sys, zlib
+import argparse, base64, json, os, struct, subprocess, sys, zlib
 from pathlib import Path
 
 NAME, CATEGORY, SPEC_BLOCK, FW_BLOCK, WINDOW, CAP = 'VFX Trem', 'Tremolo', 6, 6, 0x1000A000, 0x2000
 #        name,    min,  max,  step, default, position, type byte 3, type, unit (spec/08)
 PARAMS = [('Depth', 0.0, 100.0, 1.0, 50.0, 0, 0x00, 0x15, 1),
           ('Rate', 0.1, 10.0, 0.1, 4.0, 1, 0x12, 0x22, 4)]
-OBJ = Path(__file__).resolve().parents[2] / 'frost-work/toolchains/arm/bin/arm-none-eabi-'
+_ARM = os.environ.get('ARM_BIN', '')   # folder of the Arm GNU toolchain; empty = PATH
+OBJ = (_ARM + '/' if _ARM else '') + 'arm-none-eabi-'
 
 
 def module(elf):

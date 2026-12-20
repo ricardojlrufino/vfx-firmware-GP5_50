@@ -10,14 +10,14 @@ CPU address = 0x10000 + file offset. Checks the original bytes and size before p
   0x46B76  jal 0x1573e (49 FE 75 E4)     -> jal vfx_rx_hook
   0x16C6C0 end of the section            -> patch code (must end before 0x176000)
 """
-import struct, subprocess, sys
+import os, struct, subprocess, sys
 from pathlib import Path
 
 BASE, END, LIMIT = 0x10000, 0x16C6C0, 0x176000
 HOOK_JAL, ORIG_JAL = 0x46C6E, bytes.fromhex('49fff112')
 JALS = ((0x4C0A6, 0x16520, 'vfx_usb_in'), (0x46B76, 0x1573E, 'vfx_rx_hook'))
 MISSING, ORIG_MISSING, NEW_MISSING = 0x197A6, bytes.fromhex('84c0'), bytes.fromhex('9fb9')
-TOOLS = Path(__file__).resolve().parents[2] / 'frost-work/toolchains/andes/v3s/nds32le-elf-mculib-v3s/bin'
+TOOLS = Path(os.environ.get('NDS32_BIN', ''))   # folder of the Andes toolchain; empty = PATH
 
 
 def jal(pc, target):

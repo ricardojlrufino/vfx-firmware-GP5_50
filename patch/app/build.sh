@@ -2,7 +2,7 @@
 # Build the app patch and apply it to section 0x62 (writes work/patched/sec_62_vfx.bin only).
 set -e
 cd "$(dirname "$0")"
-B=../../../frost-work/toolchains/andes/v3s/nds32le-elf-mculib-v3s/bin/nds32le-elf
+B="${NDS32_BIN:+$NDS32_BIN/}nds32le-elf"   # NDS32_BIN = folder of the Andes toolchain; empty = PATH
 # --no-relax: the linker would otherwise turn calls into IFC and data into gp-relative loads against its own gp,
 # while the code runs with the firmware's gp.
 $B-gcc -std=gnu99 -Os -Wall -Wextra -ffreestanding -fno-builtin -nostdlib -mcmodel=large -mno-fp-as-gp \
