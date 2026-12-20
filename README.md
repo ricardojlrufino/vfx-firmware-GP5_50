@@ -70,6 +70,9 @@ The emulator's tests read `NDS32_BIN` too; `ANDES_PREFIX` overrides the whole pr
 Use `/usr/bin/make` if `make`/`rm` are aliases in your shell.
 
 ### Emulator
+
+![Web emulator running the real app](docs/images/gp50-emulator-webui.png)
+
 ```
 /usr/bin/make -C emu                       # builds emu/libnds32.so (-Wall -Wextra -Werror)
 python3 emu/webui.py                       # opens http://127.0.0.1:8050/ in the browser

@@ -18,6 +18,10 @@ python3 emu/webui.py --port 8051 --speed 2            # another port / virtual t
 python3 emu/webui.py --host 0.0.0.0                   # reachable from the local network (no authentication)
 ```
 
+![The web emulator running the real app: LCD, knobs and buttons of the GP-50](../images/gp50-emulator-webui.png)
+
+Screenshot of the web interface (`docs/images/gp50-emulator-webui.png`): the LCD shows the app's own screen (preset `GreatPedal`, Master 50, BPM 120, P-VOL 50); the status line shows the emulated time and the LED bits.
+
 **Tk window** (needs `tkinter`):
 
 ```
