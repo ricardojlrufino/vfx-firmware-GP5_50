@@ -9,12 +9,12 @@ Cortex-M4F DSP). The project has two central goals, which feed each other:
 2. **App emulator.** Run the real `sec_62.bin` on our own NDS32 core and see the interface working (LCD, keys,
    encoders, LEDs) in the browser or in a window, without the pedal. It serves to understand the firmware and test the patch without hardware.
 
+![Web emulator running the real app](docs/images/gp50-emulator-webui.png)
+
 > **VFX support is incomplete.** The patched image ran on a real pedal and one modulation effect was installed in slot 1 and heard
 > (`docs/specs/vfx-gp50.md` 5.7 and 5.8). Only one slot works, and overwriting an installed effect freezes the pedal. What is missing:
 > **[task list](docs/tasks/vfx-pending.md)**. Flashing requires the owner's authorization and a recovery path (risk R2).
 > The LCD resolution, colors and R/B order were not compared with the device.
-
-![Web emulator running the real app](docs/images/gp50-emulator-webui.png)
 
 ## Structure
 
