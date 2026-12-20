@@ -6,7 +6,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 B=$ROOT/work/remote-bundle
 rm -rf "$B"; mkdir -p "$B"
 cd "$ROOT/tools"
-cp gp50tool.py gp50_vfx.py build_htfw_gp50.py lzo1x_decode.py vendor/*.py "$B/"
+cp gp50tool.py gp50_vfx.py build_htfw_gp50.py lzo1x_decode.py vendor/gp5tool.py vendor/gp5_proto.py vendor/htfw.py "$B/"
 cp "$ROOT/work/release/"*.bin "$B/"
 # optional: Valeton's original image (not in the repository), given as the first argument or in GP50_ORIG_BIN
 ORIG=${1:-${GP50_ORIG_BIN:-}}

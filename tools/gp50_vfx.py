@@ -13,8 +13,8 @@ It is the spec repository's tools/upload.py with what the GP-50 needs, all measu
   - a refused write shows where it failed (the app's reply carries the phase and the DSP's status);
   - there is no restart command (0x1002 is not in the app): the pedal must be powered off and on to list the effect.
 
-upload.py, transport.py and vfxfile.py (from the VFX spec repository) are found next to this file (the bundle) or
-in vendor/; $VFX_SPEC_TOOLS overrides.
+Needs the tools/ folder of the VFX spec repository (https://github.com/ricardojlrufino/vfx-guitar-plugin-spec), a
+reference download that is not part of this repository: set VFX_SPEC_TOOLS to it (upload.py, transport.py, vfxfile.py).
 Needs mido and python-rtmidi. Run as `python3 -I gp50_vfx.py ...`.
 """
 import argparse
@@ -22,9 +22,11 @@ import os
 import struct
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SPEC = os.environ.get('VFX_SPEC_TOOLS') or (HERE if os.path.exists(os.path.join(HERE, 'upload.py'))
-                                            else os.path.join(HERE, 'vendor'))
+SPEC = os.environ.get('VFX_SPEC_TOOLS', '')
+if not os.path.isfile(os.path.join(SPEC, 'transport.py')):
+    sys.exit('gp50_vfx.py needs the tools/ folder of the VFX spec repository (a reference, not in this repository):\n'
+             '  git clone https://github.com/ricardojlrufino/vfx-guitar-plugin-spec.git\n'
+             '  VFX_SPEC_TOOLS=<clone>/tools python3 -I gp50_vfx.py ...')
 sys.path.insert(0, SPEC)
 import transport                                     # noqa: E402
 import upload                                        # noqa: E402

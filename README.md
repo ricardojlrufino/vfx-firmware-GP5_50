@@ -33,8 +33,9 @@ Address convention in the app: **CPU address = file offset + `0x10000`**; the `j
 
 ### Common
 - Linux x86-64, Python 3.9 or newer, `git`, `gcc` and `make`.
-- Nothing outside this repository is needed to build, flash or test. The tools in `tools/vendor/` are copies of the
-  OpenGP5 and VFX-spec modules (see `tools/vendor/README.md`).
+- Nothing outside this repository is needed to build, flash or test the firmware. The tools in `tools/vendor/` are a copy
+  of OpenGP5's (see `tools/vendor/README.md`). The VFX spec is a reference: only `gp50_vfx.py` and the VFX test need its
+  `tools/` folder (`VFX_SPEC_TOOLS`).
 
 ### Cross toolchains
 Put the tools on `PATH`, or give the folder that contains them:
@@ -112,9 +113,9 @@ This project builds on work by others. Modules copied from other projects keep t
 - **[OpenGP5](https://github.com/OpenGP5/OpenGP5)** (MIT, © the OpenGP5 contributors): open firmware platform for the GP-5.
   `tools/vendor/gp5tool.py`, `gp5_proto.py`, `htfw.py` and `test_gp5tool.py` (commit `936bf9f`) are its tools; `gp50tool.py`
   adapts its update protocol. License: [`tools/vendor/LICENSE-OpenGP5`](tools/vendor/LICENSE-OpenGP5).
-- **VFX Guitar Plugin Spec** (MIT, © the VFX Guitar Plugin Spec contributors): the VFX file format and the USB command
-  contract. `tools/vendor/upload.py`, `transport.py` and `vfxfile.py` come from its `tools/`; `gp50_vfx.py` uses them.
-  License: [`tools/vendor/LICENSE-vfx-guitar-plugin-spec`](tools/vendor/LICENSE-vfx-guitar-plugin-spec).
+- **[VFX Guitar Plugin Spec](https://github.com/ricardojlrufino/vfx-guitar-plugin-spec)** (MIT, © the VFX Guitar Plugin Spec
+  contributors): the VFX file format and the USB command contract. It is a reference: not copied and not a submodule. To
+  run `gp50_vfx.py` or the VFX tests, clone it and set `VFX_SPEC_TOOLS` to its `tools/` folder.
 - **frost-gp5** (MIT, © Frost contributors): an alternative GP-5 firmware built on OpenGP5. It was used as a hardware
   reference (flash map, update protocol, DSP/app split) for this work; the GP-50 tools here are not copies of its code.
 - **Ghidra** (Apache 2.0, National Security Agency): the scripts in `tools/ghidra/` run in it, with its NDS32 processor

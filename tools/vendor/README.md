@@ -6,8 +6,10 @@ Copies of the third-party modules the GP-50 tools need, so `tools/` works on its
 |---|---|---|
 | `gp5_proto.py`, `gp5tool.py`, `htfw.py` | OpenGP5 `tools/` (commit `936bf9f`) | `gp50tool.py` |
 | `test_gp5tool.py` | OpenGP5 `tools/` (commit `936bf9f`): the fake pedal used by `tools/test_gp50tool.py` | `test_gp50tool.py` |
-| `upload.py`, `transport.py`, `vfxfile.py` | VFX spec repository `tools/` (`GP-150_V1.1.1/vfx-guitar-plugin-spec`) | `gp50_vfx.py` |
 
-Licenses: `LICENSE-OpenGP5` and `LICENSE-vfx-guitar-plugin-spec` (MIT, the copies of their origin's license).
+License: `LICENSE-OpenGP5` (MIT, a copy of the origin's license).
+
+The VFX spec tools (`upload.py`, `transport.py`, `vfxfile.py`) are not copied here: the VFX spec repository is a reference,
+downloaded separately; `gp50_vfx.py` and the VFX tests take its `tools/` folder from `VFX_SPEC_TOOLS`.
 
 Do not edit them here; update them from their origin.

@@ -11,7 +11,12 @@ VENDOR = HERE / "vendor"
 sys.path[:0] = [str(HERE), str(VENDOR)]
 import gp50tool, gp5tool, build_htfw_gp50                     # noqa: E402
 import test_gp5tool as T                                      # noqa: E402
-import transport                                              # noqa: E402
+# the VFX tests need the spec's tools/ (a reference download, not in the repository): VFX_SPEC_TOOLS=<clone>/tools
+SPEC = os.environ.get("VFX_SPEC_TOOLS", "")
+HAVE_SPEC = os.path.isfile(os.path.join(SPEC, "transport.py"))
+if HAVE_SPEC:
+    sys.path.insert(0, SPEC)
+    import transport                                          # noqa: E402
 
 
 
@@ -143,6 +148,7 @@ class VfxPedal:
     def close(self): pass
 
 
+@unittest.skipUnless(HAVE_SPEC, "needs VFX_SPEC_TOOLS (tools/ of the VFX spec repository; a reference, not in the repository)")
 class VfxInfo(unittest.TestCase):
     def test_patched_app(self):
         rc, out = run(["vfx-info"], VfxPedal())
