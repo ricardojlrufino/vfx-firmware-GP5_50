@@ -1,5 +1,7 @@
 # VFX on the Valeton GP-50 V1.1.0: need, mapping and way of working
 
+> **Note on paths:** the sibling folders named in this document (`../frost-work`, `../OpenGP5`, `../GP-150_V1.1.1`, and the `Gindra` install) belonged to the author's workspace when it was written. Nothing in the repository needs them now; see README *Required tools*, *Generated files* and *Credits*.
+
 Status: **initial draft** (2026-12-03). Nothing was written to the pedal. Everything marked "verified" was done only by analyzing the `.bin` on the computer.
 
 ## 1. Need

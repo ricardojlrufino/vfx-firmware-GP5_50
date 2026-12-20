@@ -96,6 +96,27 @@ python3 -I tools/gp50_read_slots.py              # reads the lists and saves wor
 ```
 Pending: it has never been run on a device.
 
+## Generated files (`work/`, not in git)
+
+`work/` is generated from Valeton's original image, which is not in this repository. It is ignored by git. To regenerate it,
+put the original as `Valeton GP-50 V1.1.0.bin` in the repository root (its SHA-256 starts with `0e14f2b0`) and run:
+
+```
+mkdir -p work/gp50-v1.1.0
+python3 -I -c "import sys,pathlib; sys.path.insert(0,'tools'); import build_htfw_gp50 as b; \
+  [pathlib.Path('work/gp50-v1.1.0','sec_%02x.bin'%t).write_bytes(d) for t,_,d in \
+   b.parse(pathlib.Path('Valeton GP-50 V1.1.0.bin').read_bytes())[1]]"   # the original sections (0x62, 0x63, 0x65, 0x66, 0x67)
+sh patch/app/build.sh && sh patch/dsp/build.sh                              # work/patched/sec_62_vfx.bin, sec_63_vfx.bin
+python3 -I tools/build_htfw_gp50.py "Valeton GP-50 V1.1.0.bin" "work/release/GP-50 V1.1.0 VFX.bin" \
+  --sec 0x62=work/patched/sec_62_vfx.bin --sec 0x63=work/patched/sec_63_vfx.bin
+python3 -I tools/build_htfw_gp50.py "Valeton GP-50 V1.1.0.bin" "work/release/GP-50 V1.1.0 VFX (so 0x63+0x62).bin" \
+  --only 0x63,0x62 --sec 0x62=work/patched/sec_62_vfx.bin --sec 0x63=work/patched/sec_63_vfx.bin
+```
+
+The two images reproduce byte for byte (SHA-256 in `work/release/LEIAME.md`, which is generated too). The emulator and the
+disassembly also read `work/gp50-v1.1.0/` (`sec_62.dis` is produced by `nds32le-elf-objdump`, see `docs/specs/gp50-firmware-map.md`).
+Logs, Ghidra exports and captures from the device are not regenerated: they are kept only on the machine where they were made.
+
 ## Summary state
 
 - **Emulator:** the real app boots and draws the GUI; the EFFECT line shows the name of every block (library at `0x1A0000`; CAB and N→S through the

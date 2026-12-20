@@ -1,5 +1,7 @@
 # Task: NDS32 interpreter for the GP-50 emulator
 
+> **Note on paths:** the sibling folders named in this document (`../frost-work`, `../OpenGP5`, `../GP-150_V1.1.1`, and the `Gindra` install) belonged to the author's workspace when it was written. Nothing in the repository needs them now; see README *Required tools*, *Generated files* and *Credits*.
+
 Context: we want to run the Valeton GP-50 app (Andes NDS32 CPU, V3S, little-endian) in an emulator on the PC, to see the display (160x128, LVGL) and drive the buttons. Read `docs/specs/gp50-gui-emulator.md` (findings) and `docs/specs/gp50-firmware-map.md` section 1 (address map). This task is only the **CPU core**; full boot and peripherals come later.
 
 ## Inputs

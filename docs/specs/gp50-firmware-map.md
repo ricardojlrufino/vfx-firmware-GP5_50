@@ -1,5 +1,7 @@
 # GP-50 V1.1.0 firmware map (Phase 2, partial)
 
+> **Note on paths:** the sibling folders named in this document (`../frost-work`, `../OpenGP5`, `../GP-150_V1.1.1`, and the `Gindra` install) belonged to the author's workspace when it was written. Nothing in the repository needs them now; see README *Required tools*, *Generated files* and *Credits*.
+
 Date: 2026-12-03. Source: analysis of the `.bin` on the computer only (`work/gp50-v1.1.0/`, sections decompressed with `tools/lzo1x_decode.py`). **Nothing here was verified on the device or in an emulator.** Addresses apply only to this firmware (SHA-256 `0e14f2b0…`).
 
 Evidence used: `analysis` = reading the binary.

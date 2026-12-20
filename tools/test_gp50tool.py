@@ -50,6 +50,7 @@ def run(argv, pedal):
     return rc, out.getvalue()
 
 
+@unittest.skipUnless(FULL.is_file(), "needs work/release/GP-50 V1.1.0 VFX.bin (generated, see README 'Generated files')")
 class Flash(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
