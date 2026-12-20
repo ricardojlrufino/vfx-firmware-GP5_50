@@ -10,3 +10,6 @@ emu/build/
 emu/*.elf
 emu/*.o
 emu/tests/**/*.elf
+
+# Vendor firmware: not redistributed in this repo
+Valeton GP-50 V1.1.0.bin
