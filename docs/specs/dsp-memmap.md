@@ -56,13 +56,13 @@ DSP flash, in address order (up to the end of the user area; the chip's total si
 | `0x0000`–`0x3FFF` | not written by the image; content not analysed |
 | `0x4000`–`0x1038B` | `0x63` DSP firmware (limit of the section: 0x10000; the patch adds code after `0xFD38`) |
 | `0x14000`–`0x6B3E7` | `0x67` module library (93 modules; the DSP reads it at boot with `FUN_00005274(0x14000)`) |
-| `0x6B3E8`–`0x113FFF` | no reference found in the firmware (~675 KB); contains **`0x80000`–`0xFFFFF`, the 8 VFX slots** of 64 KB (map 5.6, this file's neighbour `vfx-gp50.md` 5.7) |
+| `0x6B3E8`–`0x113FFF` | no reference found in the firmware (~675 KB); the VFX slots are up to 8 pieces of 16 KB with no data, searched from `0x6C000` at boot (`vfx-gp50.md` 5.9; before: `0x80000`–`0xFFFFF`, 64 KB each, map 5.6, this file's neighbour `vfx-gp50.md` 5.7) |
 | `0x114000`–`0x157FE3` | `0x66` cabs / Tone Clone |
 | `0x158000`–`0x1CFFFF` | user area: IR index (up to 100 entries of 0x48 bytes) and data (map 5.1) |
 
 Consequences seen on the pedal:
 - The VFX slots lie in the gap between `0x67` and `0x66`. Slots 2–8 did **not** read as erased (see `vfx-gp50.md` 5.7), so the gap is not empty: what it holds is unknown. An update that erases the whole range of a section (the loader's erase around each section is not known) could reach it; whether the full image's `0x67` or `0x66` erased slot 1 is checked in the tests after this flash.
-- The VFX tremolo lives at `0x80000`; the patched DSP boot (`0x65D6`) reads the slots from there.
+- With the first patch the VFX tremolo lived at `0x80000`. That address is also a 16 KB boundary of the new search, which keeps a piece that already holds a VFX (its slot number may change).
 - The image does not write the factory loader (`0x0`–`0xFFFF` of the controller flash), the user presets (`0x177000`–`0x18FFFF`, controller) or the global settings.
 
 ## Chip RAM (hardware) and the `0x29000000` region — **to be confirmed**

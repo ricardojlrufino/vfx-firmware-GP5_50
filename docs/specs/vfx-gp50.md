@@ -354,3 +354,27 @@ After it:
 - **Refusals:** `gp50_vfx.py install` without `--yes` refused slot 1 (holds a VFX) and slot 5 (other data), as designed.
 - **Hang on overwrite (reproduced):** installing the *same* effect over slot 1 with `--yes` failed in the **erase** phase with "DSP status none" (the DSP did not answer), and afterwards the pedal stopped answering even the stock `12 30` query (USB still enumerated) — the same hang seen before the DSP fix. The first successful install had gone into a slot that was already blank (erased by earlier failed attempts). So the working case is a **blank slot**; **erasing a slot that holds data hangs the DSP** (and the app then waits for it). Hypotheses, not tested: the DSP reads or executes the installed module from that flash (the list entries point into the slot) while the erase runs with interrupts disabled; or the readback loop reads stale cache lines. Recovery: power cycle. **After the power cycle the pedal answered again (`status`, `vfx-info`) but slot 1 was erased (empty) and the MOD list was back to the 11 factory entries**: the erase had completed and the hang came after it (in the DSP's readback or its reply), so the overwrite lost the effect. A blank slot is the safe starting point; this also fits the first hang (after failed writes that had erased slot 1).
 - Consequence for the tool: until this is understood, overwriting an installed VFX is unsafe; `gp50_vfx.py` asks for `--yes` but cannot tell the user that. Open: why the DSP hangs after erasing a slot that held data; reinstalling into the blank slot 1 (known to work).
+
+## 5.9 Free slots found at boot, erase that waits, header CRC (2026-12-22, on a second GP-50)
+
+**Result:** the image was flashed with Valeton Suite and `gp50-tremolo.vfx` (1,920 bytes, MOD) was installed in slot 1 over USB from the
+ToneFX web page. Read back over USB: slot 1 holds the effect, it is entry 12 of MOD after a power cycle, slots 2–8 are free. The pedal did
+not hang. **The sound of this install was not confirmed by ear.**
+
+1. **Header CRC.** Suite refused the earlier image ("not compatible"). The `u16` at `0x04` is a CRC-16/MODBUS of the file from `0x06` to the
+   end, stored byte-swapped like the section CRCs; `checkCrc` in Suite's `5868USB.dll` compares it. `build_htfw_gp50.py` kept the original's
+   value (`a653`; the full image needed `ba4d`). It is now computed.
+2. **What the slots held.** On this pedal too, the fixed slots at `0x80000` read as "other data". A read-only build that shows a map of
+   the flash in the slot names suggested runs of zeros (`00`), neither blank (`FF`) nor data; the next build, which counts zeroed sectors as
+   free, then showed 8 free slots. What wrote the zeros is not known.
+3. **Slot search.** At boot the DSP looks at `0x6C000`–`0x113FFF` in 16 KB steps and takes the first 8 pieces that already hold a VFX or in
+   which every sector is all `00` or all `FF`. Boot and reads write nothing. A zeroed slot reads as `FF`, so the tools see it as empty. A slot
+   that does not exist shows the flash map in place of its name (`describe_flash`, diagnostic: it can be removed).
+4. **Erase.** Only a sector that is all `00` is erased; one with data is refused with status 7. In emulation the factory routine (RAM
+   `0x200001F0`) gives up after about 1 ms and returns with the flash still busy, so the DSP goes back to running code from a busy flash.
+   **This is the likely cause of the hang of 5.7 and 5.8, not proven on a pedal.** `ram_erase` runs from the stack and waits for the end.
+5. **Limits.** 16 KB per effect, although the app still reports 64 KB. No replace and no remove: a failed write also keeps its slot. Not
+   tried on a pedal: slots 2–8, more than one sector, blocks other than MOD.
+
+Emulation: `tools/emu_dsp_vfx.py` (slot addresses updated) and `tools/emu_dsp_flash.py` (new, with a model of the flash controller). The
+DSP section built from this source is byte-identical to the one that ran on the pedal.

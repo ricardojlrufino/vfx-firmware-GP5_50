@@ -4,16 +4,21 @@ Written on 2026-12-07. The GP-50 stays **out of** fx-studio's `devices/targets.j
 
 Proven on the pedal so far (`../specs/vfx-gp50.md` 5.7 and 5.8): flashing the patched `0x63` + `0x62` and the full image; one modulation
 effect (`VFX Trem`, 624-byte test module) installed in a blank slot 1, listed in MOD and audible; the full image kept the installed slot.
+On a second GP-50 (5.9): image accepted by Valeton Suite, 8 free slots of 16 KB, a tremolo installed in slot 1 from the ToneFX web page.
 
 ## 1. Firmware
 
-- [ ] **(blocker)** Freeze when overwriting or erasing a slot that holds data: the erase completes, the DSP stops answering and the effect is
+- [ ] **(blocker)** Partly done (5.9): zeroed sectors are now erased by a routine that waits for the flash, and one install that needed it
+  worked on the pedal. Sectors with data, an installed effect included, are refused: replacing and removing are still missing.
+  Original report: freeze when overwriting or erasing a slot that holds data: the erase completes, the DSP stops answering and the effect is
   lost (5.8). Until fixed, an installed effect cannot be replaced.
-- [ ] **(blocker)** More than one slot: only slot 1 was used. Slots 2-8 hold data that is neither erased nor a VFX; find out what it is and
+- [ ] **(blocker)** Partly done (5.9): the 8 slots are now 16 KB pieces with no data, found at boot, and all 8 read as free on one pedal.
+  Missing: install in slots 2-8 on a pedal. Original report: more than one slot: only slot 1 was used. Slots 2-8 hold data that is neither erased nor a VFX; find out what it is and
   whether DSP flash `0x80000`-`0xFFFFF` is really free, or move the slots (5.7).
 - [ ] **(blocker)** SysEx frames over 44 bytes are lost by the app (root cause not found; a USB capture on the pedal side is open). The PC tool
   works around it with `CHUNK = 16`. Fix it, or keep the limit and declare it in the target profile.
-- [ ] Effects larger than one 4 KB sector: never installed. Includes the write time and the app's free heap for a large message.
+- [ ] The app still reports 64 KB per slot; the DSP takes 16 KB and answers "too large" above that.
+- [ ] Effects larger than one 4 KB sector: never installed on a pedal (emulated only). Includes the write time and the app's free heap for a large message.
 - [ ] App freeze seen once after failed writes (5.7): not reproduced; check it goes away with the erase fix.
 - [ ] Restart command `0x1002` (optional in the spec): missing, the pedal has to be power-cycled.
 
