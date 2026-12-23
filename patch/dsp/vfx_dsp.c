@@ -1,6 +1,6 @@
 /* VFX loader and link command for the DSP of Valeton GP-50 V1.1.0 (section 0x63, Cortex-M4F).
  *
- * Analysis only: assembled and emulated, never run on a pedal. Addresses come from
+ * This build ran on a GP-50 on 2026-12-22 (vfx-gp50.md 5.9). Addresses come from
  * docs/specs/gp50-firmware-map.md, sections 5.2 to 5.6, and belong to this firmware version only.
  *
  * Two hooks, installed by tools/patch_dsp63.py:
@@ -24,13 +24,13 @@ typedef uint32_t u32;
 #define FW(addr, type) ((type)((addr) | 1u))
 #define fw_lib_load  FW(0x5274u, int (*)(u32))
 #define fw_malloc    FW(0x4634u, void *(*)(u32))
-#define fw_erase     FW(0x7B30u, int (*)(void *, u32))
 #define fw_program   FW(0x7B6Cu, int (*)(void *, u32, const void *, u32))
 #define fw_reply     FW(0x8D10u, void (*)(const void *, u32))
 
 /* ---- VFX layout (map 5.6) ---- */
-#define SLOT_BASE    0x80000u
-#define SLOT_SIZE    0x10000u
+#define AREA_START     0x6C000u               /* range with no reference: 0x6B3E8-0x113FFF */
+#define AREA_END     0x114000u
+#define SLOT_SIZE    0x4000u
 #define NSLOTS       8u
 #define SECTOR       0x1000u
 #define CMD          0x3000u
@@ -62,6 +62,7 @@ typedef struct {                            /* follows the header copy, inside t
     u32 magic;                              /* 'VFXL' when the lists were extended */
     u32 count;
     entry_t e[NSLOTS];
+    u32 map[NSLOTS];                        /* flash address of each slot, fixed until power-off; 0 = none */
 } state_t;
 #define STATE_MAGIC  0x4C584656u
 
@@ -87,13 +88,66 @@ static u32 crc32_container(const u8 *c, u32 n)  /* zlib CRC32 with bytes 0x0C..0
     return ~crc;
 }
 
-static const u8 *slot_addr(u32 s) { return (const u8 *)(SLOT_BASE + s * SLOT_SIZE); }
+static int is_blank(u32 a, u32 n)
+{
+    const u32 *w = (const u32 *)a;
+    for (n /= 4u; n; n--) if (*w++ != 0xFFFFFFFFu) return 0;
+    return 1;
+}
+
+static int all_words(u32 a, u32 n, u32 v)
+{
+    const u32 *w = (const u32 *)a;
+    for (n /= 4u; n; n--) if (*w++ != v) return 0;
+    return 1;
+}
+static int no_data(u32 a, u32 n)          /* every sector all FF or all 00 */
+{
+    for (; n; n -= SECTOR, a += SECTOR) if (!all_words(a, SECTOR, 0xFFFFFFFFu) && !all_words(a, SECTOR, 0u)) return 0;
+    return 1;
+}
+
+/* Copied to RAM (the stack) and run there. The factory routine gives up after about 1 ms and returns to code in a flash
+ * that is still busy. This one enters manual mode, erases 4 KB, waits for the controller to finish, checks the status
+ * and only then goes back to flash. */
+__asm__(".syntax unified\n.section .text.ram_erase,\"ax\"\n.thumb\n.balign 4\n.global ram_erase\n.global ram_erase_end\nram_erase:\n"
+    "push {r4-r7,lr}\n mov r4,r0\n mrs r6,PRIMASK\n cpsid i\n"
+    "movw r3,#0x0415\n movt r3,#0x2000\n blx r3\n"
+    "movs r0,#1\n mov r1,r4\n mov.w r2,#0x1000\n movw r3,#0x04D1\n movt r3,#0x2000\n blx r3\n"
+    "mov r5,r0\n movw r4,#1500\n movw r7,#0x02C5\n movt r7,#0x2000\n cbz r5,3f\n"
+    "1: movs r0,#30\n blx r7\n cbz r0,2f\n subs r4,#1\n bne 1b\n b 3f\n"
+    "2: movs r0,#30\n movw r3,#0x0685\n movt r3,#0x2000\n blx r3\n mov r5,r0\n cmp r5,#0\n beq 3f\n subs r4,#1\n bgt 1b\n"
+    "3: movw r3,#0x03ED\n movt r3,#0x2000\n blx r3\n dsb\n isb\n msr PRIMASK,r6\n mov r0,r5\n pop {r4-r7,pc}\n"
+    ".balign 4\nram_erase_end:\n.text\n");
+extern const u32 ram_erase[], ram_erase_end[];
+static int __attribute__((noinline)) erase_sector(u32 a)
+{
+    u32 code[40], n = (u32)(ram_erase_end - ram_erase);
+    if (n > 40u) return -1;
+    for (u32 i = 0; i < n; i++) ((volatile u32 *)code)[i] = ram_erase[i];
+    __asm__ volatile("dsb\n isb" ::: "memory");
+    int r = ((int (*)(u32))((u32)code | 1u))(a);
+    __asm__ volatile("" :: "r"(code) : "memory");             /* keeps code[] alive: without this gcc frees the stack before the call */
+    return r;
+}
+
+/* A 16 KB piece is a slot if it holds a VFX already or has no data at all. Unknown data never becomes a slot. */
+static void find_slots(u32 *map)
+{
+    u32 n = 0;
+    for (u32 i = 0; i < NSLOTS; i++) map[i] = 0;
+    for (u32 a = AREA_START; a + SLOT_SIZE <= AREA_END && n < NSLOTS; a += SLOT_SIZE) {
+        const u8 *c = (const u8 *)a;
+        if ((rd32(c) == HDR_MAGIC && rd16(c + 4) == 5u) || no_data(a, SLOT_SIZE)) map[n++] = a;
+    }
+}
 
 /* Checks one slot, in the order of spec/10. Fills *e on success. Trusts no field before its limit. */
-static int check_slot(u32 s, entry_t *e)
+static int check_slot(const u32 *map, u32 s, entry_t *e)
 {
     static const char target[16] = "gp50";
-    const u8 *c = slot_addr(s);
+    const u8 *c = (const u8 *)map[s];
+    if (!c) return ST_NO_SLOT;
     if (rd32(c) != HDR_MAGIC || rd16(c + 4) != 5u) return ST_FORMAT;
     u32 hs = rd16(c + 6), total = rd32(c + 8);
     if (hs < 0x40u || (hs & 3u) || total < hs + 0x1Cu || (total & 3u)) return ST_FORMAT;
@@ -141,10 +195,12 @@ static void build_lists(void)
     if (nb > NFACT_MAX) return;
 
     entry_t tmp[NSLOTS];
+    u32 map[NSLOTS];
+    find_slots(map);
     u32 n = 0;
     for (u32 s = 0; s < NSLOTS; s++) {
         entry_t e;
-        if (check_slot(s, &e) != ST_OK || e.fw_block >= nb) continue;
+        if (check_slot(map, s, &e) != ST_OK || e.fw_block >= nb) continue;
         int dup = 0;
         for (u32 i = 0; i < n; i++)
             if (tmp[i].fw_block == e.fw_block && tmp[i].id == e.id) dup = 1;   /* the earlier slot wins */
@@ -183,6 +239,7 @@ static void build_lists(void)
         *(u32 **)(hdr + 0x14u + 4u * b) = nv;
     }
     st->count = n;
+    for (u32 i = 0; i < NSLOTS; i++) st->map[i] = map[i];
     for (u32 i = 0; i < n; i++) st->e[i] = tmp[i];
     st->magic = STATE_MAGIC;
     *LIB_GLOBAL = hdr;                      /* one store, last */
@@ -201,6 +258,31 @@ static const state_t *state(void)
     if (!h) return 0;
     const state_t *st = (const state_t *)(h + 0x14u + 4u * h[0x13]);
     return st->magic == STATE_MAGIC ? st : 0;  /* the factory copy is shorter: magic read past it is chance */
+}
+
+static void put_hex(u8 *o, u32 v, u32 n) { while (n--) { *o++ = (u8)"0123456789ABCDEF"[v >> (4u * n) & 15u]; } }
+
+/* Made-up header for a slot that does not exist, so its "name" shows the flash. Slots 8..4: map from 0x6C000 up,
+ * 1 bit per 4 KB sector (1 = no data), 88 sectors per slot; slots 3..1: samples of the data. */
+static void describe_flash(u32 s, u8 *h)
+{
+    static const u32 where[3] = {0x6C000u, 0x80000u, 0xC0000u};
+    for (u32 i = 0; i < 0x40u; i++) h[i] = 0;
+    h[0] = 'V'; h[1] = 'F'; h[2] = 'X'; h[0x22] = 6;
+    if (s < 3u) {
+        const u8 *p = (const u8 *)where[s];
+        for (u32 i = 0; i < 4u; i++) h[0x24 + i] = p[0x800u + i];
+        put_hex(h + 0x28, where[s], 5); h[0x2D] = ':';
+        for (u32 i = 0; i < 8u; i++) put_hex(h + 0x2E + 2u * i, p[i], 2);
+        return;
+    }
+    u32 a = AREA_START + (7u - s) * 88u * SECTOR;
+    wr16(h + 0x24, a >> 12);
+    for (u32 i = 0; i < 22u; i++) {
+        u32 v = 0;
+        for (u32 k = 0; k < 4u; k++, a += SECTOR) v = v << 1 | (u32)(a < 0x1D0000u && no_data(a, SECTOR));
+        put_hex(h + 0x28 + i, v, 1);
+    }
 }
 
 /* Link command 0x3000. p -> [cmd u16][len u16][data]; len counts from p. */
@@ -227,7 +309,9 @@ void vfx_cmd(const u8 *p, u32 len)
             for (u32 i = 0; i < e->app_size; i++) d[10 + i] = e->app[i];
             n = 10u + e->app_size;
         }
-    } else if (s >= NSLOTS) {
+    } else if (sub == 4u && s < NSLOTS && state() && !state()->map[s] && dl >= 10u && rd32(a + 4) == 0u && rd16(a + 8) == 0x40u) {
+        d[3] = 0; describe_flash(s, d + 4); n = 4u + 0x40u;
+    } else if (s >= NSLOTS || !state() || !state()->map[s]) {
         d[1] = ST_NO_SLOT;
     } else if (sub == 1u) {                 /* erase one sector: [01][slot][sector] */
         u32 sec = dl > 2u ? a[2] : 0xFFu;
@@ -236,18 +320,18 @@ void vfx_cmd(const u8 *p, u32 len)
             /* The firmware's own callers ignore the return value of the erase and program routines (on the pedal
              * the erase returns non-zero although the sector is erased: measured 2026-12-05), so success is judged
              * by reading the flash back, which is memory-mapped. */
-            u32 a = SLOT_BASE + s * SLOT_SIZE + sec * SECTOR;
-            (void)fw_erase(FLASH_DEV, a);
-            const u32 *w = (const u32 *)a;
-            for (u32 i = 0; i < SECTOR / 4u; i++)
-                if (w[i] != 0xFFFFFFFFu) { d[1] = ST_WRITE; break; }
+            /* a blank sector is ready, a zeroed one is erased, one with data is refused */
+            u32 e = state()->map[s] + sec * SECTOR;
+            if (all_words(e, SECTOR, 0u)) (void)erase_sector(e);
+            if (!is_blank(e, SECTOR)) d[1] = ST_WRITE;
         }
     } else if (sub == 2u) {                 /* write: [02][slot][0 0][off u32][data] */
         if (dl < 9u) { d[1] = ST_FORMAT; goto out; }
         u32 off = rd32(a + 4), cnt = dl - 8u;
         if (cnt > CHUNK_MAX || !within(off, cnt, SLOT_SIZE)) d[1] = ST_TOO_LARGE;
         else {
-            u32 at = SLOT_BASE + s * SLOT_SIZE + off;
+            u32 at = state()->map[s] + off;
+            if (!is_blank(at & ~3u, (cnt + 3u) & ~3u)) { d[1] = ST_WRITE; goto out; }
             (void)fw_program(FLASH_DEV, at, a + 8, cnt);       /* return value unreliable, see erase: read back */
             const u8 *f = (const u8 *)at;
             for (u32 i = 0; i < cnt; i++)
@@ -255,14 +339,15 @@ void vfx_cmd(const u8 *p, u32 len)
         }
     } else if (sub == 3u) {                 /* check: [03][slot] -> spec/08 status */
         entry_t e;
-        d[1] = (u8)check_slot(s, &e);
+        d[1] = (u8)check_slot(state()->map, s, &e);
     } else if (sub == 4u) {                 /* read: [04][slot][0 0][off u32][n u16] */
         if (dl < 10u) { d[1] = ST_FORMAT; goto out; }
         u32 off = rd32(a + 4), cnt = rd16(a + 8);
         if (cnt > CHUNK_MAX || !within(off, cnt, SLOT_SIZE)) { d[1] = ST_TOO_LARGE; goto out; }
-        const u8 *src = slot_addr(s) + off;
+        const u8 *src = (const u8 *)state()->map[s] + off;
         d[3] = 0;
-        for (u32 i = 0; i < cnt; i++) d[4 + i] = src[i];
+        u32 z = all_words(state()->map[s], SECTOR, 0u);              /* zeroed = free: shown as blank */
+        for (u32 i = 0; i < cnt; i++) d[4 + i] = z ? 0xFFu : src[i];
         n = 4u + cnt;
     } else {
         d[1] = ST_FORMAT;

@@ -12,7 +12,8 @@ Cortex-M4F DSP). The project has two central goals, which feed each other:
 ![Web emulator running the real app](docs/images/gp50-emulator-webui.png)
 
 > **VFX support is incomplete.** The patched image ran on a real pedal and one modulation effect was installed in slot 1 and heard
-> (`docs/specs/vfx-gp50.md` 5.7 and 5.8). Only one slot works, and overwriting an installed effect freezes the pedal. What is missing:
+> (`docs/specs/vfx-gp50.md` 5.7 and 5.8). A second pedal got 8 free slots of 16 KB and one effect installed over USB from the ToneFX web page (5.9).
+> Only slot 1 was used on a pedal, and an installed effect cannot be replaced or removed. What is missing:
 > **[task list](docs/tasks/vfx-pending.md)**. Flashing requires the owner's authorization and a recovery path (risk R2).
 > The LCD resolution, colors and R/B order were not compared with the device.
 
@@ -92,6 +93,7 @@ python3 -I tools/make_effect_gp50.py effects/gp50_trem/trem.elf <output_folder> 
 python3 -I tools/build_htfw_gp50.py ...    # assembles the HTFW image (see --help; --selftest recompresses the original byte for byte)
 sh tools/sim_app_vfx.sh      # simulates the patched app in nds32le-elf-run
 work/.venv/bin/python -I tools/emu_dsp_vfx.py work/patched/sec_63_vfx.bin work/gp50-v1.1.0/sec_67.bin work/gp50-v1.1.0/dsp_ram   # DSP 40/40
+work/.venv/bin/python -I tools/emu_dsp_flash.py work/patched/sec_63_vfx.bin work/gp50-v1.1.0/sec_67.bin work/gp50-v1.1.0/dsp_ram   # slot search and erase
 ```
 The scripts only write files; **nothing is sent to the pedal**. `tools/gp50tool.py check <image>` shows what would be flashed without sending anything;
 `gp50tool.py flash` should only be used with explicit authorization and a recovery plan (SWD/J7).
@@ -128,7 +130,8 @@ python3 -I tools/build_htfw_gp50.py "Valeton GP-50 V1.1.0.bin" "work/release/GP-
   --only 0x63,0x62 --sec 0x62=work/patched/sec_62_vfx.bin --sec 0x63=work/patched/sec_63_vfx.bin
 ```
 
-The two images reproduce byte for byte (SHA-256 in the local note `work/release/LEIAME.md`, not in git). The emulator and the
+The two images reproduce byte for byte (their hashes changed with the header CRC and the new DSP: add the new ones to `KNOWN` in
+`tools/gp50tool.py`; SHA-256 in the local note `work/release/LEIAME.md`, not in git). The emulator and the
 disassembly also read `work/gp50-v1.1.0/` (`sec_62.dis` is produced by `nds32le-elf-objdump`, see `docs/specs/gp50-firmware-map.md`).
 Logs, Ghidra exports and captures from the device are not regenerated: they are kept only on the machine where they were made.
 
@@ -136,7 +139,7 @@ Logs, Ghidra exports and captures from the device are not regenerated: they are 
 
 - **Emulator:** the real app boots and draws the GUI; the EFFECT line shows the name of every block (library at `0x1A0000`; CAB and N→S through the
   DSP lists, simulated from `sec_66`). Missing: BT, audio DSP, UART, USB, expression pedal.
-- **VFX:** partly proven on the pedal (one effect, one slot, MOD block). Pending work in [`docs/tasks/vfx-pending.md`](docs/tasks/vfx-pending.md);
+- **VFX:** partly proven on two pedals (one effect, slot 1, MOD block). Pending work in [`docs/tasks/vfx-pending.md`](docs/tasks/vfx-pending.md);
   images in `work/release/LEIAME.md`.
 - **License:** the emulator decoder derives from the `nds32le-elf-objdump` tables (binutils, GPL) and is marked `GPL-3.0-or-later`
   (`emu/DECODER-NOTES.md`); it is not "clean room". The Valeton firmware must not be redistributed without permission.

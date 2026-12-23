@@ -329,7 +329,7 @@ After that, `FUN_000053a4`/`+0x185` remain the same (they count blocks, not modu
 
 `status` ≠ 0 = rejected (slot out of range, outside the slot, CRC, window). The slot is only used from the next DSP boot on, because the lists are built once (5.2). Writing: `FUN_00007b30(disp, address)` erases 4 KB and `FUN_00007b6c(disp, address, source, size)` programs respecting the page; both run in RAM with interrupts disabled, as in the IR send. **Still to discover:** where to get the `disp` pointer (it is the 1st field of the region descriptors, e.g. the one in `FUN_00007a68`, `ldrd r0, r1, [r5]`).
 
-**Slots (proposal, to be proven):** 8 slots of 64 KB in **DSP flash `0x80000`–`0xFFFFF`**, inside the range with no reference (`0x6B3E8`–`0x113FFF`) and with margin on both sides. Header: `'VFXS'`, size, CRC-32, block, "valid" byte, offsets of the app record and of the DSP module (format 5.2, linked to the block window). 64 KB covers the largest window (DLY, 0xC400) plus the record.
+**Slots (first proposal; replaced by the search of `vfx-gp50.md` 5.9):** 8 slots of 64 KB in **DSP flash `0x80000`–`0xFFFFF`**, inside the range with no reference (`0x6B3E8`–`0x113FFF`) and with margin on both sides. Header: `'VFXS'`, size, CRC-32, block, "valid" byte, offsets of the app record and of the DSP module (format 5.2, linked to the block window). 64 KB covers the largest window (DLY, 0xC400) plus the record.
 
 **Patch list (proposal):**
 
