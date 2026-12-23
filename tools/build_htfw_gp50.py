@@ -10,7 +10,9 @@ Format (vfx-gp50.md 3.1, OpenGP5 tools/htfw.py): 0x38-byte header, 16-byte secti
 GP-50 V1.1.0 has compression flag 1: the payload is u32 uncompressed size + one LZO1X stream; section offsets,
 lengths and CRC-16/MODBUS (stored byte-swapped) refer to the uncompressed data. LZO1X-1 (liblzo2
 lzo1x_1_compress) reproduces Valeton's stream byte for byte (--selftest proves it on the original).
-Header fields not understood (0x04 u16, 0x06, 0x20, 0x23, version 0x1C) are kept from the original.
+The header CRC (0x04, same CRC and byte order) covers the file from 0x06 to the end; Valeton Suite refuses an image
+where it is wrong ("not compatible").
+Header fields not understood (0x06, 0x20, 0x23, version 0x1C) are kept from the original.
 Every output is checked: parsed again, decompressed by liblzo2 and by tools/lzo1x_decode.py, CRCs, and each
 section compared with its source.
 """
@@ -107,6 +109,7 @@ def build(header, secs, compress):
     body = struct.pack('<I', len(payload)) + lzo_compress(bytes(payload)) if compress == 'lzo' else bytes(payload)
     out = bytearray(h) + table + body
     struct.pack_into('<I', out, 8, len(out))
+    struct.pack_into('<H', out, 4, stored_crc(out[6:]))      # last: covers everything after itself
     return bytes(out)
 
 
@@ -148,7 +151,8 @@ def main():
 
     # check the result independently of how it was built
     h2, s2 = parse(out)
-    assert h2[:8] == header[:4] + header[4:8] and h2[0x0C:0x21] == header[0x0C:0x21], 'header fields changed'
+    assert struct.unpack_from('<H', out, 4)[0] == stored_crc(out[6:]), 'header CRC wrong'
+    assert h2[:4] == header[:4] and h2[6:8] == header[6:8] and h2[0x0C:0x21] == header[0x0C:0x21], 'header fields changed'
     for (t, fl, d), (t2, fl2, d2) in zip(new, s2):
         assert (t, fl, d) == (t2, fl2, d2), f'section 0x{t:02x} differs after the round trip'
     orig = {t: d for t, _, d in secs}
